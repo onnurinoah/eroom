@@ -50,11 +50,12 @@ body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.
 #slideview{position:absolute;left:14px;right:330px;top:64px;max-height:36%;overflow:auto;background:linear-gradient(135deg,rgba(19,32,74,.92),rgba(59,31,92,.92));color:#fff;border-radius:14px;padding:18px 22px;font:700 clamp(18px,2.4vw,26px)/1.5 "Noto Sans KR",sans-serif;text-align:center;white-space:pre-wrap;z-index:2}
 @media(max-width:600px){#slideview{right:14px}}
 #near{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;background:rgba(255,255,255,.95);color:#16161d;border-radius:999px;padding:8px 10px 8px 16px;font:700 14px "Noto Sans KR",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:3}#near button{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:8px 14px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px;cursor:pointer}
+#sitbtn{position:absolute;left:50%;transform:translateX(-50%);top:112px;z-index:3;background:#fff;color:#16161d;border:0;border-radius:999px;min-height:46px;padding:0 20px;font:700 15px "Noto Sans KR",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer}#sitbtn[hidden]{display:none}#sitbtn:focus-visible{outline:3px solid var(--acc)}
 #chatlog{flex:1;overflow-y:auto;padding:8px 12px;font-size:14px;line-height:1.45}
 #chatlog .msg{margin:6px 0}#chatlog .msg b{color:#ffb38a;margin-right:6px}#chatlog .me b{color:#9fd0ff}
 #chatnote{font-size:12px;color:#c9cde0;padding:0 12px}
 #chatf{display:flex;gap:6px;padding:10px}#chatin{flex:1;font:16px "Noto Sans KR",sans-serif;padding:8px 10px;border-radius:10px;border:0;min-height:40px}#chatf button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:0 12px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px}
-@media(max-width:700px){.hint{display:none}#floor{top:56px;font-size:13px}}
+@media(max-width:700px){#sitbtn{top:142px}.hint{display:none}#floor{top:56px;font-size:13px}}
 </style>
 <section id="stage" aria-label="3D 공간">
 <div id="load">3D 공간을 불러오는 중…</div>
@@ -65,9 +66,10 @@ body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.
 <button type="button" id="chattoggle" aria-expanded="false">채팅</button>
 <a id="zoombtn" hidden target="_blank" rel="noopener">줌으로 목소리·화면 공유</a>
 <aside id="chat" aria-label="채팅"><div class="chead" id="ctabs"><button type="button" data-t="all" aria-pressed="true">전체 대화</button><button type="button" data-t="dm" id="tabdm" hidden aria-pressed="false">1:1</button></div><div id="chatlog" aria-live="polite"></div><div id="chatnote"></div><div id="lead" hidden><form id="leadf"><label for="leadin">인도자 · 무대 화면에 띄울 글</label><textarea id="leadin" rows="3" maxlength="400" placeholder="말씀, 찬양 가사, 광고를 적어 주세요"></textarea><div class="lrow"><button type="submit">화면에 띄우기</button><button type="button" id="stagebtn" class="alt">무대로 올라가기</button></div></form></div><form id="chatf"><input id="chatin" maxlength="200" placeholder="메시지를 입력하세요" autocomplete="off" aria-label="채팅 메시지"><button type="submit">보내기</button></form></aside>
-<div class="hint">WASD·방향키로 걷기 · 화면을 끌어 둘러보기 · 의자를 누르면 앉기</div>
+<div class="hint">WASD·방향키로 걷기 · 화면을 끌어 둘러보기 · 의자를 누르거나 E 키로 앉기</div>
 <div id="zone" role="status"></div>
 <div id="near" hidden></div>
+<button type="button" id="sitbtn" hidden>의자에 앉기</button>
 <div id="seatbar" hidden><span>자리에 앉았어요</span><a id="seatzoom" hidden target="_blank" rel="noopener">줌으로 화면 보기</a><button type="button" id="standbtn">일어나기</button></div>
 <div id="slideview" hidden><div id="slidetext">아직 띄운 화면이 없어요.</div></div>
 <div class="pad" aria-label="이동 버튼">
@@ -141,7 +143,7 @@ h2{font:900 clamp(24px,3.4vw,32px)/1.15 "Noto Sans KR",sans-serif;margin:0 0 6px
 
 
 <script src="cloud.js?v=9e1f594453"></script>
-<script src="app.js?v=b0c4cdba77"></script>
+<script src="app.js?v=d19b2debbe"></script>
 <script>setTimeout(()=>{const l=document.getElementById('load');if(l)l.textContent='3D를 불러오지 못했어요. 새로고침해 주세요.'},60000)</script>
 </body>
 </html>

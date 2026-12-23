@@ -103,12 +103,20 @@ const pad={};
 document.querySelectorAll('.pad button').forEach(b=>{const k=b.dataset.k,on=e=>{e.preventDefault();pad[k]=1},off=()=>{pad[k]=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)});
 let yaw=0,pitch=.2,drag=null;
 const cv=renderer.domElement;
-cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(.5,Math.max(-.12,pitch+(e.clientY-drag.y)*.004));drag={x:e.clientX,y:e.clientY,x0:drag.x0,y0:drag.y0}});
-cv.addEventListener('pointercancel',()=>{drag=null});
-const ray=new T.Raycaster(),ndc=new T.Vector2();
-cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||Math.hypot(e.clientX-d.x0,e.clientY-d.y0)>6||!window.__seat||me.position.x>100)return;const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects(window.__seat.parts,false)[0];if(hit&&hit.instanceId!=null)window.__sit(hit.instanceId)});
-let seatYaw=0,seatPitch=0;
+// 왼쪽 단추를 누른 채 끌 때만 돈다. 뗀 신호를 놓쳐도(다른 창, 오른쪽 메뉴, 앱 안 화면) 다음 움직임에서 알아채고 놓는다.
+const ray=new T.Raycaster(),ndc=new T.Vector2();let tapAt=0,farAt=-1e9;
+const aim=(x,y,parts)=>{const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);return ray.intersectObjects(parts,true)[0]};
+function tap(x,y){if(performance.now()-tapAt<350)return;tapAt=performance.now();if(window.__sitting||act)return;if(hallNow===hA){const h=aim(x,y,window.__seat.parts);if(h&&h.instanceId!=null)window.__sit(h.instanceId)}else window.__tapCafe&&window.__tapCafe(x,y,aim)}
+function drop(e,cancel){const d=drag;drag=null;cv.style.cursor='';if(d&&d.far)farAt=performance.now();if(!d||cancel||d.far)return;tap(d.x0,d.y0)}
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0){drag=null;return}drag={id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,far:false};try{cv.setPointerCapture(e.pointerId)}catch(x){}});
+let hovT=0;addEventListener('pointermove',e=>{if(!drag){if(e.target===cv&&e.pointerType==='mouse'&&performance.now()-hovT>90&&!window.__sitting&&!act&&hallNow===hA){hovT=performance.now();cv.style.cursor=aim(e.clientX,e.clientY,window.__seat.parts)?'pointer':''}return}if(e.pointerId!==drag.id)return;if(e.pointerType==='mouse'&&!(e.buttons&1)){drop(e);return}if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>7)drag.far=true;if(drag.far){yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(.5,Math.max(-.12,pitch+(e.clientY-drag.y)*.004))}drag.x=e.clientX;drag.y=e.clientY});
+for(const n of['pointerup','mouseup'])addEventListener(n,e=>{if(drag&&(e.pointerId==null||e.pointerId===drag.id))drop(e)},true);
+cv.addEventListener('click',e=>{if(!drag&&performance.now()-farAt>400)tap(e.clientX,e.clientY)});
+for(const[o,n]of[[window,'pointercancel'],[window,'blur'],[cv,'contextmenu'],[cv,'lostpointercapture']])o.addEventListener(n,e=>{if(n!=='lostpointercapture')drop(e,true)});
+const sitBtn=document.getElementById('sitbtn');let sitNear=-1,sitT=0;
+function seatHint(t){if(t-sitT<.15&&t>=sitT)return;sitT=t;let b=-1;if(hallNow===hA&&!act&&!window.__sitting&&me.position.y<.3){let d=1.9;SEATS.forEach((q,i)=>{const e=Math.hypot(q[0]-me.position.x,q[1]-me.position.z);if(e<d&&free(i)){d=e;b=i}})}if(b!==sitNear){sitNear=b;sitBtn.hidden=b<0}}
+sitBtn.addEventListener('click',()=>{if(sitNear>=0){const i=sitNear;sitNear=-1;sitBtn.hidden=true;window.__sit(i)}});
+addEventListener('keydown',e=>{if(e.repeat||typing()||e.metaKey||e.ctrlKey||e.altKey||window.__modal)return;if(e.code==='KeyE'){if(window.__sitting)window.__stand();else sitBtn.click()}});
 // 의자에 앉기: 통로로 걸어가 의자 앞에서 돌아서고, 천천히 앉은 다음 앉은 눈높이로 옮겨 간다
 let act=null;const ui=on=>{document.getElementById('seatbar').hidden=!on;document.getElementById('slideview').hidden=!on};
 const free=i=>{const q=SEATS[i];if(taken.has(i))return false;for(const o of(window.__others||new Map()).values())if(o.sit&&o.h==='a'&&Math.hypot(o.tx-q[0],o.tz-q[1])<.35)return false;return true};
@@ -179,7 +187,7 @@ function loop(){requestAnimationFrame(loop);if(!stageVisible)return;const raw=cl
  let hit=null;for(const r of ROOMS)if(Math.hypot(me.position.x-r.x,me.position.z-r.z)<r.r){hit=r;break}showZone(hit);
  grade.uniforms.t.value=t%10;
  if(window.__mp){window.__mp.sendPresence();window.__mp.stepOthers()}
- window.__frame&&window.__frame(t);snap=false;composer.render();if(loadEl&&loadEl.isConnected)loadEl.remove()}
+ seatHint(t);window.__frame&&window.__frame(t);snap=false;composer.render();if(loadEl&&loadEl.isConnected)loadEl.remove()}
 // ---- 함께 있는 사람들: room presence + 채팅 ----
 {
 const whoEl=document.getElementById('who'),logEl=document.getElementById('chatlog'),formEl=document.getElementById('chatf'),inEl=document.getElementById('chatin'),noteEl=document.getElementById('chatnote');
