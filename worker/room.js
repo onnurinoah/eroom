@@ -5,7 +5,10 @@ const MAX_PEOPLE = 200, MAX_MSG = 65536, DOCS = ['config/links', 'config/slide']
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, n) : '';
 const num = (v, lo, hi) => { v = +v; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0; };
 const okLink = u => u === '' || /^https:\/\/[^\s"'<>]{1,500}$/i.test(u);
-const presence = p => p && typeof p === 'object' ? {h: p.h === 'd' ? 'd' : 'a', x: num(p.x, -40, 260), z: num(p.z, -40, 40), r: num(p.r, -100, 100), s: p.s ? 1 : 0, y: num(p.y, -1, 3)} : {};
+// 게임 판, 몸짓, 간식도 정해 둔 모양만 나눈다
+const game = g => { if (!g || typeof g !== 'object') return; if (g.t === 'block') return {t: 'block', sc: Math.round(num(g.sc, 0, 1e8))}; if (!['omok', 'rev'].includes(g.t) || typeof g.m !== 'string' || !/^[0-9a-e]{0,450}$/.test(g.m)) return; const o = {t: g.t, n: g.n === 1 ? 1 : 0, k: Math.round(num(g.k, 0, 1e6)), m: g.m}; if (g.q) o.q = Math.round(num(g.q, 0, 1e6)); return o; };
+const EMO = ['wave', 'clap', 'bow', 'praise', 'dance', 'jump', 'eat'], SNACK = ['bung', 'eomuk', 'tteok', 'cocoa', 'tang', 'hotteok'];
+const presence = p => { if (!p || typeof p !== 'object') return {}; const o = {h: p.h === 'd' ? 'd' : 'a', x: num(p.x, -40, 260), z: num(p.z, -40, 40), r: num(p.r, -100, 100), s: p.s ? 1 : 0, y: num(p.y, -1, 3)}, g = game(p.g); if (g) o.g = g; if (EMO.includes(p.e)) { o.e = p.e; o.en = Math.round(num(p.en, 0, 1e9)); if (SNACK.includes(p.sn)) o.sn = p.sn; } return o; };
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
 
@@ -45,6 +48,7 @@ export class Room extends DurableObject {
       case 'mic': if (a.mic) { this.up(ws, x => { x.mic.on = !!m.on; }); this.tell(ws); } return;
       case 'quiet': if (a.adm) { for (const w of this.ctx.getWebSockets()) { const b = this.at(w); if (w !== ws && b.mic && b.mic.on) { this.up(w, x => { x.mic.on = false; }); this.send(w, {t: 'quiet'}); this.tell(w); } } } return;
       case 'set': return this.save(ws, a, m);
+      case 'pr': return this.pray(ws, a, m);
       case 'adm': return this.lead(ws, m);
       case 'q': return this.media(ws, m);
     }
@@ -79,6 +83,21 @@ export class Room extends DurableObject {
     if (m.doc === 'config/slide') v = {t: str(d.t, 400)};
     else { v = {}; for (const k of ['antioch', 'damascus']) { const u = str(d[k], 520).trim(); if (!okLink(u)) return this.send(ws, {t: 'saved', n: m.n, ok: false}); v[k] = u; } }
     await this.ctx.storage.put(m.doc, v); this.send(ws, {t: 'saved', n: m.n, ok: true}); this.all({t: 'doc', doc: m.doc, d: v});
+  }
+  // 중보기도함: 누구나 넣고, 인도자만 읽고 지운다. 누가 넣었는지는 적은 이름 말고는 남기지 않는다.
+  async pray(ws, a, m) {
+    const re = o => this.send(ws, {t: 'a', n: m.n, ...o}), S = this.ctx.storage, tell = () => { for (const w of this.ctx.getWebSockets()) if (this.at(w).adm) this.send(w, {t: 'pray'}); };
+    if (m.op === 'add') {
+      const x = str(m.x, 500).trim(); if (!x) return re({err: 'empty'}); const now = Date.now(); this.prT = (this.prT || []).filter(t => now - t < 600000);
+      if (this.limit(ws, 'pray', 3, 60000) || this.prT.length >= 60) return re({err: 'slow'}); this.prT.push(now);
+      const id = String(now).padStart(14, '0') + hex(crypto.getRandomValues(new Uint8Array(6)));
+      if ((await S.list({prefix: 'pray:', limit: 2000})).size >= 2000) return re({err: 'full'});
+      await S.put('pray:' + id, {t: x, n: str(m.w, 20).trim(), at: now}); re({ok: 1}); return tell();
+    }
+    if (!a.adm) return re({err: 'leader_only'});
+    if (m.op === 'list') { const l = await S.list({prefix: 'pray:', reverse: true, limit: 300}); return re({ok: 1, l: [...l].map(([k, v]) => ({id: k.slice(5), ...v}))}); }
+    const id = str(m.id, 40), k = 'pray:' + id, v = /^\d{14}[0-9a-f]{12}$/.test(id) && await S.get(k); if (!v) return re({err: 'none'});
+    if (m.op === 'done') await S.put(k, {...v, p: m.v ? 1 : 0}); else if (m.op === 'del') await S.delete(k); else return re({err: 'op'}); re({ok: 1}); tell();
   }
   // 인도자 열쇠: 틀리면 이 공간 전체에서 잠시 천천히 받는다
   async lead(ws, m) {

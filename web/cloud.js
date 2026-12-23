@@ -46,6 +46,7 @@ function got(m) {
     case 'doc': setDoc(m.doc, m.d); break;
     case 'a': case 'saved': { const f = waits.get(m.n); if (f) f(m); break; }
     case 'adm': lead.done && lead.done(m); break;
+    case 'pray': prSubs.forEach(f => f()); break;
     case 'quiet': media.hush(); break;
     case 'scroff': media.stopShare(true); say('다른 분이 화면을 공유해서 내 화면 공유는 끝났어요.'); break;
     case 'slow': say('조금 천천히 보내 주세요.'); break;
@@ -55,11 +56,15 @@ function lead(k) { return new Promise((ok, no) => { const t = setTimeout(() => n
 
 const chan = (h, r) => ({on(k, f) { (h[k] ||= []).push(f); return () => { h[k] = h[k].filter(x => x !== f); }; }, async emit(k, d) { if (!tx({t: 'e', r, k, d})) throw new Error('offline'); }});
 const room = {...chan(topics, ''), peers: list, connected: () => up,
-  async presence(p) { const was = myP.h; myP = {...p}; const o = people.get(me); if (o) o.p = myP; tx({t: 'p', p}); if (was !== p.h) media.sync(); },
+  async presence(p) { const was = myP.h, q = {...myP}; for (const k in p) if (p[k] === null) delete q[k]; else q[k] = p[k]; myP = q; const o = people.get(me); if (o) o.p = myP; tx({t: 'p', p: myP}); if (was !== myP.h) media.sync(); },
   onPeers(f) { peerSubs.add(f); setTimeout(() => f({peers: list(), joined: list(), left: [], updated: []}), 0); return () => peerSubs.delete(f); },
   async join(r) { let h = subs.get(r); if (!h) subs.set(r, h = {}); return {...chan(h, r), async leave() { subs.delete(r); }}; }};
 const user = {async id() { return me; }, async canEdit() { return leader; }, async profiles(ids) { return Object.fromEntries(ids.map(i => { const p = people.get(i); return [i, {name: p ? p.name : String(i).split('|')[1] || '참여자'}]; })); }};
 const db = {doc: d => ({set: v => wait({t: 'set', doc: d, d: v}), onSnapshot(f) { (docSubs[d] ||= []).push(f); setTimeout(() => f({exists: !!docs[d], data: () => docs[d]}), 0); return () => {}; }})};
+// 중보기도함: 넣는 것은 누구나, 읽고 지우는 것은 인도자 열쇠로 들어온 사람만 (서버가 막는다)
+const pr = (op, o = {}) => wait({t: 'pr', op, ...o}), prSubs = new Set();
+window.__prayers = {add: (x, w) => pr('add', {x, w}), done: (id, v) => pr('done', {id, v: v ? 1 : 0}), del: id => pr('del', {id}),
+  list(f, bad) { let on = true; const go = () => pr('list').then(r => on && f(r.l), e => on && bad(e)); prSubs.add(go); go(); return () => { on = false; prSubs.delete(go); }; }};
 window.claude = {use: async n => { await inside; return {room, user, db}[n] || null; }};
 
 // ---------- 마이크와 화면 ----------

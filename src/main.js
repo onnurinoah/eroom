@@ -6,24 +6,33 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import {buildAntioch,buildDamascus,guitar} from './halls.js';
 import {Builder,MATS,GLOW,ccyl} from './builder.js';
 import {lit,U,probeTex,RANGE} from './light.js';
-import {Fig,lookFor,SIT_BACK} from './people.js';
+import {Fig,lookFor,SIT_BACK,shGeo,shadowMat} from './people.js';
+import {buildCafe,PLACES,HIDE} from './cafe.js';
+import {setupPlay} from './play.js';
+import {goodG} from './games.js';
 import {TEX,BAKE} from './assets.js';
 (async()=>{
 const loadEl=document.getElementById('load'),say=t=>{if(loadEl)loadEl.textContent=t};
 const AN={x:0,z:0},DM={x:200,z:0};
 const ROOMS=[
- {id:'antioch',area:'안디옥홀',name:'안디옥홀',x:AN.x,z:AN.z+2,r:7,desc:'CH+ 주일예배를 드리는 예배당이에요. 매주 일요일 오후 5시 30분.',link:true},
- {id:'toDM',area:'안디옥홀',name:'다메섹홀 가는 문',x:AN.x-12,z:AN.z+10.6,r:1.8,desc:'3층 다메섹홀로 가요.',go:[['다메섹홀로','dm']]},
- {id:'damascus',area:'다메섹홀',name:'다메섹홀',x:DM.x,z:DM.z-2,r:7,desc:'주일 순모임, 평일 새벽 대학로 홀리스타, A/S 기도회를 드리는 홀이에요.',link:true},
- {id:'toAN',area:'다메섹홀',name:'안디옥홀 가는 문',x:DM.x+18,z:DM.z+16,r:1.8,desc:'2층 안디옥홀로 가요.',go:[['안디옥홀로','an']]}
+ {id:'chest',area:'보물찾기',name:'보물함',x:AN.x+PLACES.chest[0],z:AN.z+PLACES.chest[1],r:1.55,desc:'말씀 두루마리 일곱 개를 다 찾으면 열려요.',act:[['보물함 보기','chest']]},
+ {id:'antioch',area:'보물찾기',name:'보물찾기',x:AN.x,z:AN.z+2,r:7,desc:'CH+ 주일예배를 드리는 예배당이에요. 매주 일요일 오후 5시 30분.',link:true},
+ {id:'toDM',area:'보물찾기',name:'3층 카페 가는 문',x:AN.x-12,z:AN.z+10.6,r:1.8,desc:'3층 카페로 가요.',go:[['3층 카페로','dm']]},
+ {id:'arcade',area:'3층 카페',name:'오락기',x:DM.x+19.6,z:PLACES.arcade[1],r:1.9,desc:'블록을 쌓아 줄을 채워요.',act:[['블록 쌓기','block']]},
+ {id:'games',area:'3층 카페',name:'게임 자리',x:DM.x+18.2,z:.6,r:5.6,desc:'앉아서 함께 두거나, 혼자면 컴퓨터와 둬요.',act:[['오목','omok'],['뒤집기','rev'],['짝 맞추기','pair'],['블록 쌓기','block']]},
+ {id:'pray',area:'3층 카페',name:'중보기도함',x:DM.x+18.8,z:PLACES.pray[1],r:2.5,desc:'기도제목을 적어 넣어 주세요.',act:[['중보기도함 열기','pray']]},
+ {id:'snack',area:'3층 카페',name:'간식부스',x:DM.x+PLACES.snack[0]+1.6,z:PLACES.snack[1],r:2.3,desc:'따뜻한 간식을 골라 드세요.',act:[['간식 고르기','snack']]},
+ {id:'cards',area:'3층 카페',name:'나눔 카드',x:DM.x+PLACES.cards[0],z:PLACES.cards[1]-.6,r:1.5,desc:'한 장 뽑아 순원들과 이야기해요.',act:[['카드 뽑기','cards']]},
+ {id:'toAN',area:'3층 카페',name:'보물찾기 가는 문',x:DM.x+18,z:DM.z+16,r:1.8,desc:'2층 보물찾기로 가요.',go:[['보물찾기로','an']]},
+ {id:'damascus',area:'3층 카페',name:'3층 카페',x:DM.x,z:DM.z-2,r:matchMedia('(pointer: coarse)').matches?7:15,desc:'주일 순모임, 평일 새벽 대학로 홀리스타, A/S 기도회를 드리는 곳이에요.',link:true,act:[['게임하기','togames'],['중보기도함','topray'],['간식부스','tosnack']]}
 ];
-const SPOTS={dm:[DM.x+16,DM.z+14.2,.85],an:[AN.x-10.4,AN.z+9,-.55]};
+const SPOTS={dm:[DM.x+16.2,DM.z+14.7,1.32],an:[AN.x-10.4,AN.z+9,-.55]};
 const store={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const okLink=u=>/^https:\/\/[^\s"'<>]+$/i.test(u);
 
 const LINKS={};window.__LINKS=LINKS;const getLink=id=>LINKS[id]||store.get('edu-'+id);
-document.getElementById('rooms').innerHTML=ROOMS.filter(r=>r.link).map(r=>`<div class="room"><span class="fl">${r.area==='안디옥홀'?'2층':'3층'}</span><h3>${r.name}</h3><p>${r.desc}</p><label for="ln-${r.id}">모임 링크 (https로 시작)</label><input id="ln-${r.id}" type="url" inputmode="url" placeholder="https://zoom.us/j/..." value="${esc(store.get('edu-'+r.id))}"></div>`).join('');
+document.getElementById('rooms').innerHTML=ROOMS.filter(r=>r.link).map(r=>`<div class="room"><span class="fl">${r.area==='보물찾기'?'2층':'3층'}</span><h3>${r.name}</h3><p>${r.desc}</p><label for="ln-${r.id}">모임 링크 (https로 시작)</label><input id="ln-${r.id}" type="url" inputmode="url" placeholder="https://zoom.us/j/..." value="${esc(store.get('edu-'+r.id))}"></div>`).join('');
 let cur=null;
 let saveT=null;document.querySelectorAll('.rooms input').forEach(i=>i.addEventListener('input',()=>{const id=i.id.slice(3);const v=i.value.trim();store.set('edu-'+id,v);LINKS[id]=v;cur=null;lastArea='';clearTimeout(saveT);saveT=setTimeout(()=>{if(window.__db){const o={};document.querySelectorAll('.rooms input').forEach(x=>{o[x.id.slice(3)]=x.value.trim()});window.__db.doc('config/links').set(o).then(()=>{document.getElementById('savenote').textContent='저장했어요. 들어오는 모두에게 같은 링크가 보여요.'}).catch(()=>{document.getElementById('savenote').textContent='저장하지 못했어요. 편집 권한이 있는지 확인해 주세요.'})}},700)}));
 
@@ -64,7 +73,7 @@ say('3D 공간을 불러오는 중… 78%');await pause();
 const hA=await mount(buildAntioch(),BAKE.an,AN.x);say('3D 공간을 불러오는 중… 86%');await pause();
 const hD=await mount(buildDamascus(),BAKE.dm,DM.x);say('3D 공간을 불러오는 중… 93%');await pause();
 const SEATS=hA.b.SEATS,TABLES=hD.b.TABLES;const solids=[...hA.b.solids,...hD.b.solids.map(s=>({...s,x0:s.x0+DM.x,x1:s.x1+DM.x}))];
-window.__stage=hA.b.stage;window.__seat={parts:hA.inst.fold,SEATS,rowZ0:hA.b.rowZ0};const taken=new Set([3,16,40,58,77,95,121]);
+const cafe=buildCafe({hA,hD,material,shadow:{geo:shGeo,mat:shadowMat}});solids.push(...cafe.solids.map(s=>s.an?s:{...s,x0:s.x0+DM.x,x1:s.x1+DM.x}));cafe.lamps.forEach((l,i)=>{U.lampP.value[i].set(l.p[0]+DM.x,l.p[1],l.p[2],l.p[3]);U.lampC.value[i].set(l.c.r,l.c.g,l.c.b)});{const u=hD.use;hD.use=()=>{u();U.nLamp.value=9}}{const u=hA.use;hA.use=()=>{u();U.nLamp.value=0}}window.__stage=hA.b.stage;window.__seat={parts:hA.inst.fold,SEATS,rowZ0:hA.b.rowZ0};const taken=new Set([3,16,40,58,77,95,121]);
 // ---------- 사람 ----------
 const seatKey={};function npc(h,x,y,z,ry,mode,look,o={}){const f=new Fig({...lookFor(look),...o});f.mode=mode;f.seed=look*3.7+1;f.g.position.set(x,y,z);f.g.rotation.y=ry;h.g.add(f.g);people.push(f);f.hall=h;return f}
 const gear=(f,bone,build,pos,q)=>{const b=new Builder('g');build(b);const g=new T.Group();for(const k in b.pr){const geo=Builder.geo(b.pr[k]);geo.setAttribute('ao',new T.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1),1));const m=new T.Mesh(geo,material(k,'probe',f.hall));m.castShadow=true;m.frustumCulled=false;g.add(m)}g.position.set(...pos);g.quaternion.copy(q);f.b[bone].add(g)};
@@ -77,6 +86,7 @@ micIn(npc(hA,-2.5,.6,-7.75,Math.PI,'mic1',1+13,{top:0xf1e9dc,bot:0x6e5a49,hair:0
 npc(hA,6.3,.0,13.35,0,'keys',11);
 {const near=(x,z)=>{let b=null,bd=9;for(const n of['tolix','stool'])for(const q of hD.b.inst[n].list){const d=Math.hypot(q[0]-x,q[2]-z);if(d<bd){bd=d;b=q}}return b};[[1,0,'talk',5],[1,1,'sit',1],[6,0,'sit',4],[6,1,'talk',11],[9,0,'talk',6],[9,1,'sit',10]].forEach(([t,s,m,l])=>{const q=TABLES[t]&&near(TABLES[t][0],TABLES[t][1]+(s?.92:-.92));if(q)sitAt(hD,q[0],q[2],q[3],m,l+13)})}
 npc(hD,-10,.45,-14.35,Math.PI,'sit',4+26);npc(hD,-5.6,.45,-14.35,Math.PI+.2,'talk',8+26);micIn(npc(hD,-17.6,.4,1.5,-Math.PI/2,'mic',2+13));
+npc(hD,PLACES.snack[0]-.95,0,PLACES.snack[1]+.35,-Math.PI/2,'idle',9+26,{o:'knit',top:0xc8402f,bot:0x2b2a30,inner:0xffffff,s:1});
 const meF=window.__meF=new Fig({o:'hoodie',hr:'fringe',skin:0xf3cfb0,hair:0x1c1311,top:0xff7a3d,bot:0x2c3850,shoe:0xf1eee6,inner:0xffffff,s:1});const me=meF.g;scene.add(me);
 // ---------- 움직이는 그림자 ----------
 const sun=new T.DirectionalLight(0xffffff,0);sun.castShadow=true;sun.shadow.mapSize.set(phone?768:1024,phone?768:1024);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.5,far:14});sun.shadow.radius=5;sun.shadow.bias=-.002;sun.shadow.normalBias=.02;scene.add(sun,sun.target);
@@ -97,7 +107,7 @@ void main(){vec2 d=vUv-.5;vec3 c=texture2D(tDiffuse,vUv).rgb*ex;c*=1.-dot(d,d)*.
 const keys={};let stageVisible=true;
 new IntersectionObserver(es=>{stageVisible=es[0].isIntersecting}).observe(stage);
 const typing=()=>/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)&&!typing()){keys[k]=1;if(stageVisible)e.preventDefault()}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)&&!typing()&&!window.__modal){keys[k]=1;if(stageVisible)e.preventDefault()}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 const pad={};
 document.querySelectorAll('.pad button').forEach(b=>{const k=b.dataset.k,on=e=>{e.preventDefault();pad[k]=1},off=()=>{pad[k]=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)});
@@ -106,10 +116,10 @@ const cv=renderer.domElement;
 // 왼쪽 단추를 누른 채 끌 때만 돈다. 뗀 신호를 놓쳐도(다른 창, 오른쪽 메뉴, 앱 안 화면) 다음 움직임에서 알아채고 놓는다.
 const ray=new T.Raycaster(),ndc=new T.Vector2();let tapAt=0,farAt=-1e9;
 const aim=(x,y,parts)=>{const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);return ray.intersectObjects(parts,true)[0]};
-function tap(x,y){if(performance.now()-tapAt<350)return;tapAt=performance.now();if(window.__sitting||act)return;if(hallNow===hA){const h=aim(x,y,window.__seat.parts);if(h&&h.instanceId!=null)window.__sit(h.instanceId)}else window.__tapCafe&&window.__tapCafe(x,y,aim)}
+function tap(x,y){if(performance.now()-tapAt<350)return;tapAt=performance.now();if(window.__sitting||act||window.__modal)return;if(hallNow===hA){const h=aim(x,y,window.__seat.parts),q=window.__tapHall(x,y,aim);if(q&&!(h&&h.distance<q.d))q.go();else if(h&&h.instanceId!=null)window.__sit(h.instanceId)}else window.__tapCafe&&window.__tapCafe(x,y,aim)}
 function drop(e,cancel){const d=drag;drag=null;cv.style.cursor='';if(d&&d.far)farAt=performance.now();if(!d||cancel||d.far)return;tap(d.x0,d.y0)}
 cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0){drag=null;return}drag={id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,far:false};try{cv.setPointerCapture(e.pointerId)}catch(x){}});
-let hovT=0;addEventListener('pointermove',e=>{if(!drag){if(e.target===cv&&e.pointerType==='mouse'&&performance.now()-hovT>90&&!window.__sitting&&!act&&hallNow===hA){hovT=performance.now();cv.style.cursor=aim(e.clientX,e.clientY,window.__seat.parts)?'pointer':''}return}if(e.pointerId!==drag.id)return;if(e.pointerType==='mouse'&&!(e.buttons&1)){drop(e);return}if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>7)drag.far=true;if(drag.far){yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(.5,Math.max(-.12,pitch+(e.clientY-drag.y)*.004))}drag.x=e.clientX;drag.y=e.clientY});
+let hovT=0;addEventListener('pointermove',e=>{if(!drag){if(e.target===cv&&e.pointerType==='mouse'&&performance.now()-hovT>90&&!window.__sitting&&!act){hovT=performance.now();cv.style.cursor=aim(e.clientX,e.clientY,hallNow===hA?[...window.__seat.parts,cafe.chest]:cafe.hits)?'pointer':''}return}if(e.pointerId!==drag.id)return;if(e.pointerType==='mouse'&&!(e.buttons&1)){drop(e);return}if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>7)drag.far=true;if(drag.far){yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(.5,Math.max(-.12,pitch+(e.clientY-drag.y)*.004))}drag.x=e.clientX;drag.y=e.clientY});
 for(const n of['pointerup','mouseup'])addEventListener(n,e=>{if(drag&&(e.pointerId==null||e.pointerId===drag.id))drop(e)},true);
 cv.addEventListener('click',e=>{if(!drag&&performance.now()-farAt>400)tap(e.clientX,e.clientY)});
 for(const[o,n]of[[window,'pointercancel'],[window,'blur'],[cv,'contextmenu'],[cv,'lostpointercapture']])o.addEventListener(n,e=>{if(n!=='lostpointercapture')drop(e,true)});
@@ -127,35 +137,42 @@ window.__sit=i=>{let q=SEATS[i];if(!q||act||window.__sitting)return;if(!free(i))
  // 너무 멀면 가까운 데서부터 걷는다
  while(len>13&&P.length>3){const a=P[0],b=P[1],d=Math.hypot(b[0]-a[0],b[1]-a[1]),cut=len-13;if(d>cut){a[0]+=(b[0]-a[0])*cut/d;a[1]+=(b[1]-a[1])*cut/d;len=13}else{P.shift();len-=d}}
  me.visible=true;act={k:'go',i,q,P,n:1,sp:Math.min(5.2,Math.max(3.1,len/2.4)),ax,lz,t:0};me.position.x=P[0][0];me.position.z=P[0][1];if(reduce){me.position.x=q[0];me.position.z=q[1]+.075;me.rotation.y=0;window.__sitting={i};meF.mode='sit';meF.sp=1;settle()}};
-function settle(){act=null;me.visible=false;me.position.set(act_q()[0],0,act_q()[1]+.075);me.rotation.y=0;yaw=0;pitch=.2;ui(true);const sz=document.getElementById('seatzoom'),L=getLink('antioch');if(okLink(L)){sz.href=L;sz.hidden=false}else sz.hidden=true;window.__hook&&window.__hook('sit')}
+function settle(){if(act&&act.cafe){const a=act;act=null;meF.sp=1;window.__onSat(a.cafe,a.seat);return}act=null;me.visible=false;me.position.set(act_q()[0],0,act_q()[1]+.075);me.rotation.y=0;yaw=0;pitch=.2;ui(true);const sz=document.getElementById('seatzoom'),L=getLink('antioch');if(okLink(L)){sz.href=L;sz.hidden=false}else sz.hidden=true;window.__hook&&window.__hook('sit')}
 const act_q=()=>SEATS[window.__sitting.i];
-window.__stand=now=>{if(act&&act.k==='go'){act=now?null:{...act,k:'out',P:[[me.position.x,me.position.z],[act.ax,me.position.z>act.lz+.6?me.position.z:act.lz]],n:1,sp:4};return}if(!window.__sitting)return;const i=window.__sitting.i,q=SEATS[i];window.__sitting=null;me.visible=true;ui(false);meF.mode='idle';if(now){act=null;meF.sp=0;me.position.set(lane(i),0,q[1]-.52)}else act={k:'up',i,q,ax:lane(i),lz:q[1]-.52,t:0};window.__hook&&window.__hook('stand')};
+// 카페 게임 자리에 앉기
+function sitCafe(id,n){const Q=cafe.seats[id]&&cafe.seats[id][n];if(!Q||act||window.__sitting)return false;const x=Q[0]+DM.x,z=Q[1],ry=Q[2],bx=Math.sin(ry),bz=Math.cos(ry),S=[x+bx*.05,z+bz*.05],lz=S[1]-bz*SIT_BACK,ax=DM.x+17.3,p=me.position;meF.em=null;meF.hold(null);
+ if(p.x<DM.x+15.4||p.x>DM.x+18||Math.abs(p.z-lz)>4.5){p.set(DM.x+16.3,0,lz+(p.z>lz?1.4:-1.4));snap=true}const P=[[p.x,p.z],[ax,lz],[S[0]-bx*SIT_BACK,lz]];act={k:'go',q:[x,z],S,ry,P,n:1,sp:2.7,ax,lz,t:0,cafe:id,seat:n};if(reduce){p.set(S[0],0,S[1]);me.rotation.y=ry;window.__sitting={i:-1,cafe:id,a:act};meF.mode='sit';meF.sp=1;settle()}return true}
+window.__stand=now=>{if(now&&act&&!window.__sitting&&act.k!=='go'){act=null;meF.sp=0;meF.mode='idle';return}const C=window.__sitting&&window.__sitting.cafe&&window.__sitting.a;if(C){window.__sitting=null;play.hide(true);meF.mode='idle';if(now){act=null;meF.sp=0;me.position.set(C.ax,0,C.lz)}else act={k:'up',q:C.q,ry:C.ry,ax:C.ax,lz:C.lz,t:0,cafeUp:1};return}if(act&&act.k==='go'){act=now?null:{...act,k:'out',P:[[me.position.x,me.position.z],[act.ax,me.position.z>act.lz+.6?me.position.z:act.lz]],n:1,sp:4};return}if(!window.__sitting)return;const i=window.__sitting.i,q=SEATS[i];window.__sitting=null;me.visible=true;ui(false);meF.mode='idle';if(now){act=null;meF.sp=0;me.position.set(lane(i),0,q[1]-.52)}else act={k:'up',i,q,ax:lane(i),lz:q[1]-.52,t:0};window.__hook&&window.__hook('stand')};
 function stroll(dt){const a=act,p=me.position;a.t+=dt;const face=(w,r)=>{let d=w-me.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));me.rotation.y+=d*(1-Math.exp(-dt*r));return Math.abs(d)};
- if(a.k==='go'||a.k==='out'){let m=a.sp*dt;while(m>0&&a.n<a.P.length){const[tx,tz]=a.P[a.n],dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz),last=a.k==='go'&&a.n===a.P.length-1;if(last){m=Math.min(m,1.1*dt)}if(d<=m){p.x=tx;p.z=tz;m-=d;a.n++}else{p.x+=dx/d*m;p.z+=dz/d*m;m=0}if(d>.01)last?face(0,9):face(Math.atan2(-dx,-dz),14)}
+ if(a.k==='go'||a.k==='out'){let m=a.sp*dt;while(m>0&&a.n<a.P.length){const[tx,tz]=a.P[a.n],dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz),last=a.k==='go'&&a.n===a.P.length-1;if(last){m=Math.min(m,1.1*dt)}if(d<=m){p.x=tx;p.z=tz;m-=d;a.n++}else{p.x+=dx/d*m;p.z+=dz/d*m;m=0}if(d>.01)last?face(a.ry||0,9):face(Math.atan2(-dx,-dz),14)}
   if(a.n<a.P.length){walkT+=dt*(a.sp*2.2);return a.n<a.P.length-1||a.k==='out'?'walk':'idle'}
   if(a.k==='out'){act=null;return'idle'}a.k='turn';a.t=0;return'idle'}
- if(a.k==='turn'){if(face(0,11)<.03||a.t>.7){me.rotation.y=0;a.k='sit';a.t=0;window.__sitting={i:a.i};p.x=a.q[0];p.z=a.q[1]+.075;meF.sp=1e-6;return'sit'}return'idle'}
+ if(a.k==='turn'){if(face(a.ry||0,11)<.03||a.t>.9){me.rotation.y=a.ry||0;a.k='sit';a.t=0;window.__sitting=a.cafe?{i:-1,cafe:a.cafe,a}:{i:a.i};p.x=a.S?a.S[0]:a.q[0];p.z=a.S?a.S[1]:a.q[1]+.075;meF.sp=1e-6;return'sit'}return'idle'}
  if(a.k==='sit'){if(meF.sp>=1&&(a.w=(a.w||0)+dt)>.65)settle();return'sit'}
  if(a.k==='up'){if(meF.sp<=0&&a.t>.1){a.k='out';a.P=[[p.x,p.z],[p.x,a.lz],[a.ax,a.lz]];a.n=1;a.sp=3.2}return'idle'}}
+const play=window.__play=setupPlay({material,me,meF,hA,hD,DM,cafe,store,jump,phone,yawNow:()=>yaw,sitCafe,state:()=>({busy:!!(act||window.__sitting),walking:!!(act&&act.k!=='sit'),moving:meF.mode==='walk'})});
 document.getElementById('standbtn').addEventListener('click',()=>window.__stand());
 function jump(x,z,face){if(window.__sitting||act)window.__stand(true);me.position.set(x,0,z);yaw=face||0;me.rotation.y=yaw;camera.position.set(x+Math.sin(yaw)*4,2.4,z+Math.cos(yaw)*4);cur=undefined;snap=true}
 let snap=true;
-const TP=[['2층 안디옥홀',AN.x,AN.z+7,0],['3층 다메섹홀',DM.x+1.2,DM.z+11.6,.10]];
+const TP=[['2층 보물찾기',AN.x,AN.z+7,0],['3층 카페',DM.x+16.2,DM.z+14.7,1.32]];
 document.getElementById('tp').innerHTML=TP.map((t,i)=>`<button data-i="${i}">${t[0]}</button>`).join('');
 document.getElementById('tp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=TP[b.dataset.i];jump(t[1],t[2],t[3])});
-zoneEl.addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b)return;const s=SPOTS[b.dataset.go];jump(s[0],s[1],s[2])});
-function blocked(x,z){if(x<100&&(x<-16.6||x>16.6||z<-11.6||z>11.6))return true;if(x>100&&(x<DM.x-20.6||x>DM.x+20.6||z<DM.z-17.6||z>DM.z+17.6))return true;const up=me.position.y>.3;for(const s of solids){if(s.st&&!up)continue;const m=.24;if(!(s.stage&&window.__leader)&&x>s.x0-m&&x<s.x1+m&&z>s.z0-m&&z<s.z1+m)return true}return false}
-const area=x=>x>100?'다메섹홀':'안디옥홀';
+zoneEl.addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b){const c=e.target.closest('button[data-act]');if(c)window.__act(c.dataset.act);return}const s=SPOTS[b.dataset.go];jump(s[0],s[1],s[2])});
+// 카페 무대와 계단석의 높이
+const ground=(x,z)=>{if(x<100)return 0;const l=x-DM.x;let y=l<-16.6&&z>-16&&z<14?.4:0;if(l>-19&&l<11&&z<-13.9)y=Math.max(y,z<-16.5?1.35:z<-15.2?.9:.45);return y};
+function blocked(x,z){if(ground(x,z)-me.position.y>.62)return true;if(x<100&&(x<-16.6||x>16.6||z<-11.6||z>11.6))return true;if(x>100&&(x<DM.x-20.6||x>DM.x+20.6||z<DM.z-17.6||z>DM.z+17.6))return true;const up=me.position.y>.3;for(const s of solids){if(s.st&&!up)continue;const m=.24;if(!(s.stage&&window.__leader)&&x>s.x0-m&&x<s.x1+m&&z>s.z0-m&&z<s.z1+m)return true}return false}
+const area=x=>x>100?'3층 카페':'보물찾기';
 function showZone(r){if(cur===r)return;cur=r;if(!r){zoneEl.style.display='none';return}
  let act='';
  if(r.go)act=r.go.map(([t,k])=>`<button data-go="${k}">${t}</button>`).join('');
- else if(r.link){const link=getLink(r.id);act=okLink(link)?`<a href="${esc(link)}" target="_blank" rel="noopener">${r.name} 들어가기</a>`:(window.__leader?`<span class="no">⚙ 설정에서 이 홀의 줌 링크를 넣으면 들어가기 버튼이 생겨요.</span>`:'')}
+ if(r.act)act+=r.act.map(([t,k])=>`<button class="${r.link?'alt':''}" data-act="${k}">${t}</button>`).join('');
+ if(r.link){const link=getLink(r.id);act=(okLink(link)?`<a href="${esc(link)}" target="_blank" rel="noopener">온라인 모임 들어가기</a>`:(window.__leader?`<span class="no">⚙ 설정에서 이 홀의 줌 링크를 넣으면 들어가기 버튼이 생겨요.</span>`:''))+act}
  zoneEl.innerHTML=`<h3>${r.name}</h3><p>${r.desc}</p><div class="acts">${act}</div>`;zoneEl.style.display='block'}
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setPixelRatio(PR);renderer.setSize(w,h,false);composer.setPixelRatio(PR);composer.setSize(w,h);bloom.resolution.set(w/2,h/2);camera.aspect=w/h;camera.fov=w<h?66:56;camera.updateProjectionMatrix()}
 const ro=new ResizeObserver(resize);ro.observe(stage);resize();
 const clock=new T.Clock(),camPos=new T.Vector3(),look=new T.Vector3(),lookS=new T.Vector3();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let lastArea='',walkT=0,slow=0,now=0,frameDt=.016,ups=0;
+let lastArea='',walkT=0,slow=0,now=0,frameDt=.016,ups=0,fc=0;
 // 기둥이 가리면 카메라를 앞으로 당긴다
 function clear(x0,z0,x1,z1){let k=1;for(const s of solids){if(!s.tall)continue;const dx=x1-x0,dz=z1-z0,m=.16;let a=0,b=1;for(const[p,d,lo,hi]of[[x0,dx,s.x0-m,s.x1+m],[z0,dz,s.z0-m,s.z1+m]]){if(Math.abs(d)<1e-6){if(p<lo||p>hi){a=2;break}continue}let u=(lo-p)/d,v=(hi-p)/d;if(u>v)[u,v]=[v,u];a=Math.max(a,u);b=Math.min(b,v)}if(a<=b&&a<k)k=Math.max(.16,a)}return k}
 jump(AN.x,AN.z+7,0);
@@ -170,12 +187,14 @@ function loop(){requestAnimationFrame(loop);if(!stageVisible)return;const raw=cl
   if(!blocked(me.position.x,me.position.z+dz))me.position.z+=dz;
   const target=Math.atan2(-dx,-dz);let d=target-me.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));me.rotation.y+=d*(1-Math.exp(-dt*12));walkT+=dt*8.6}
  const st=window.__stage,onStage=st&&me.position.x>st.x0&&me.position.x<st.x1&&me.position.z>st.z0&&me.position.z<st.z1;
- me.position.y+=((onStage&&!window.__sitting?st.y:0)-me.position.y)*(1-Math.exp(-dt*14));
- meF.mode=window.__sitting?'sit':gait;meF.ph=walkT;if(!window.__sitting||act||meF.sp<1)meF.update(reduce?0:t,dt,snap&&!act);
- const a=area(me.position.x);setHall(a==='안디옥홀'?hA:hD);
- const an=a==='안디옥홀',dist=an?4.3:4.7,pt=Math.min(pitch,an?.30:.40);
+ me.position.y+=((onStage&&!window.__sitting?st.y:ground(me.position.x,me.position.z))-me.position.y)*(1-Math.exp(-dt*14));
+ meF.mode=window.__sitting?'sit':gait;meF.ph=walkT;if(!window.__sitting||act||meF.sp<1||window.__sitting.cafe||meF.em)meF.update(reduce?0:t,dt,snap&&!act);
+ const a=area(me.position.x);setHall(a==='보물찾기'?hA:hD);
+ const an=a==='보물찾기',dist=meF.em&&!moving?(meF.em.k==='eat'?1.75:2.9):an?4.3:4.7,pt=Math.min(pitch,an?.30:.40);
  const show=act&&(act.k==='sit'||act.k==='turn'||act.k==='go'&&act.n>=act.P.length-1||act.k==='up'&&act.t<.75);
- if(show){const q=act.q,sd=Math.sign(act.ax-q[0]);camPos.set(q[0]+sd*1.25,1.95,q[1]-1.45);look.set(q[0],.74,q[1]-.16)}
+ if(show&&(act.cafe||act.cafeUp)){const q=act.q,bz=Math.cos(act.ry);camPos.set(q[0]-2.1,1.72,q[1]-bz*.35);look.set(q[0]+.1,.82,q[1]-bz*.3)}
+ else if(window.__sitting&&window.__sitting.cafe){const a=window.__sitting.a,bz=Math.cos(a.ry),L=phone?0:.42;camPos.set(a.q[0]-.72*bz,1.92,a.q[1]+bz*.62);look.set(a.q[0]+L*bz,.62,a.q[1]-bz*.92)}
+ else if(show){const q=act.q,sd=Math.sign(act.ax-q[0]);camPos.set(q[0]+sd*1.25,1.95,q[1]-1.45);look.set(q[0],.74,q[1]-.16)}
  else if(window.__sitting){camPos.set(me.position.x,1.27,me.position.z-.10);look.set(me.position.x*.35+Math.sin(-yaw)*6,1.75-(pitch-.2)*6,AN.z-11)}
  else{const k=clear(me.position.x,me.position.z,me.position.x+Math.sin(yaw)*dist,me.position.z+Math.cos(yaw)*dist),D=dist*k;camPos.set(me.position.x+Math.sin(yaw)*Math.cos(pt)*D+Math.cos(yaw)*.12,me.position.y+1.42+Math.sin(pt)*D*.92,me.position.z+Math.cos(yaw)*Math.cos(pt)*D-Math.sin(yaw)*.12);
   if(an){camPos.x=Math.max(-16.3,Math.min(16.3,camPos.x));camPos.z=Math.max(-11.3,Math.min(11.6,camPos.z));camPos.y=Math.min(camPos.y,2.72)}else{camPos.x=Math.max(DM.x-20.3,Math.min(DM.x+20.3,camPos.x));camPos.z=Math.max(-17.2,Math.min(15.9,camPos.z));camPos.y=Math.min(camPos.y,3.3)}
@@ -183,11 +202,11 @@ function loop(){requestAnimationFrame(loop);if(!stageVisible)return;const raw=cl
  const ck=snap?1:1-Math.exp(-dt*(show?5.5:window.__sitting?4.5:9));camera.position.lerp(camPos,ck);lookS.lerp(look,ck);camera.lookAt(lookS);
  if(!reduce)for(const p of people)if(p.hall===hallNow)p.update(t,dt,snap);if(reduce&&snap)people.forEach(p=>p.update(0,dt,true));markers.forEach((m,i)=>{m.material.opacity=.55+(reduce?0:Math.sin(t*2+i)*.25)});
  sun.target.position.set(me.position.x-Math.sin(yaw)*2.5,0,me.position.z-Math.cos(yaw)*2.5);sun.position.copy(sun.target.position).add(look.set(1.6,7,-1.2));
- window.__relink=()=>{lastArea='';cur=undefined};if(a!==lastArea){const zb=document.getElementById('zoombtn');if(zb){const L=getLink(an?'antioch':'damascus');if(okLink(L)){zb.href=L;zb.hidden=false}else zb.hidden=true}lastArea=a;window.__hook&&window.__hook('hall');floorEl.textContent=an?'2층 · 안디옥홀':'3층 · 다메섹홀'}
+ window.__relink=()=>{lastArea='';cur=undefined};if(a!==lastArea){const zb=document.getElementById('zoombtn');if(zb){const L=getLink(an?'antioch':'damascus');if(okLink(L)){zb.href=L;zb.hidden=false}else zb.hidden=true}lastArea=a;window.__hook&&window.__hook('hall');floorEl.textContent=an?'2층 · 보물찾기':'3층 · 카페'}
  let hit=null;for(const r of ROOMS)if(Math.hypot(me.position.x-r.x,me.position.z-r.z)<r.r){hit=r;break}showZone(hit);
  grade.uniforms.t.value=t%10;
  if(window.__mp){window.__mp.sendPresence();window.__mp.stepOthers()}
- seatHint(t);window.__frame&&window.__frame(t);snap=false;composer.render();if(loadEl&&loadEl.isConnected)loadEl.remove()}
+ seatHint(t);window.__frame&&window.__frame(t);play.tick(t,Math.min(raw,.1),camera,hallNow);snap=false;if(!window.__modal||fc++%(phone?4:2)===0)composer.render();if(loadEl&&loadEl.isConnected)loadEl.remove()}
 // ---- 함께 있는 사람들: room presence + 채팅 ----
 {
 const whoEl=document.getElementById('who'),logEl=document.getElementById('chatlog'),formEl=document.getElementById('chatf'),inEl=document.getElementById('chatin'),noteEl=document.getElementById('chatnote');
@@ -218,7 +237,7 @@ window.__mp={sendPresence,stepOthers:()=>{stepOthers();window.__checkNear&&windo
  roomRef.onPeers(ch=>{ch.left.forEach(p=>{const o=others.get(p.peer);if(o){scene.remove(o.g);others.delete(p.peer)}});
   ch.peers.forEach(p=>{if(p.sameTab||p.kind!=='viewer')return;const s=p.presence||{};if(typeof s.x!=='number'||typeof s.z!=='number')return;let o=others.get(p.peer);
    if(!o){o={g:mkAvatar(p.by||p.peer),tx:s.x,tz:s.z,tr:0,h:'a'};o.g.position.set(s.x,0,s.z);others.set(p.peer,o);nameOf(p.by).then(n=>{o.name=n;const tg=tag(n,'rgba(20,24,40,.8)');tg.position.y=1.98;o.g.add(tg)})}
-   o.tx=s.x;o.tz=s.z;o.sit=!!s.s;o.ty=o.sit?0:(typeof s.y==='number'?Math.max(0,s.y):0);o.tr=typeof s.r==='number'?s.r:0;o.h=s.h==='d'?'d':'a'});count()},e=>{whoEl.textContent='혼자 둘러보는 중'});
+   o.tx=s.x;o.tz=s.z;o.sit=!!s.s;o.ty=o.sit?0:(typeof s.y==='number'?Math.max(0,s.y):0);o.tr=typeof s.r==='number'?s.r:0;o.h=s.h==='d'?'d':'a';o.pg=goodG(s.g)?s.g:null;window.__emoteOther&&window.__emoteOther(o,s)});count()},e=>{whoEl.textContent='혼자 둘러보는 중'});
  roomRef.on('chat',async m=>{const t=m&&m.data&&typeof m.data.t==='string'?m.data.t.slice(0,200):'';if(!t)return;const mine=m.sameTab;const n=mine?'나':await nameOf(m.by);addLine(n,t,mine);
   if(!mine){const o=others.get(m.peer);if(o){if(o.bubble)o.g.remove(o.bubble);o.bubble=tag(t.length>18?t.slice(0,18)+'…':t,'rgba(255,122,61,.92)');o.bubble.position.y=2.38;o.g.add(o.bubble);o.bt=performance.now()+6000}}});
  count();
@@ -263,7 +282,7 @@ window.__setLeader=ok=>{window.__leader=ok;leadEl.hidden=!ok;document.getElement
 window.__isLeaderReady=async(userRef,roomRef)=>{let ok=false;try{ok=!!(userRef&&await userRef.canEdit())}catch(e){}
  window.__setLeader(ok);
  let db=null;try{db=await window.claude.use('db')}catch(e){}
- if(db){window.__db=db;
+ if(db){window.__db=db;try{if(userRef&&userRef.can)window.__canWrite=await userRef.can('data.write')}catch(e){}
   db.doc('config/links').onSnapshot(sn=>{if(!sn.exists)return;const d=sn.data()||{};['antioch','damascus'].forEach(k=>{if(typeof d[k]==='string'){window.__LINKS[k]=d[k];const inp=document.getElementById('ln-'+k);if(inp&&document.activeElement!==inp)inp.value=d[k]}});window.__relink&&window.__relink()},()=>{});
   db.doc('config/slide').onSnapshot(sn=>{const d=sn.exists?sn.data():null;drawSlide(d&&typeof d.t==='string'?d.t.slice(0,400):'')},()=>{});
  }else if(roomRef){roomRef.on('slide',m=>{const t=m&&m.data&&typeof m.data.t==='string'?m.data.t.slice(0,400):'';drawSlide(t)});if(ok)roomRef.onPeers(ch=>{if(ch.joined.length&&cur)roomRef.emit('slide',{t:cur}).catch(()=>{})})}};
@@ -273,6 +292,6 @@ document.getElementById('stagebtn').addEventListener('click',()=>{if(window.__le
 
 {const g=document.getElementById('gear'),st=document.getElementById('settings');g.addEventListener('click',()=>{st.hidden=false});document.getElementById('closeset').addEventListener('click',()=>{st.hidden=true});
 const ct=document.getElementById('chattoggle'),ch=document.getElementById('chat');ct.addEventListener('click',()=>{const open=ch.classList.toggle('open');stage.classList.toggle('chatopen',open);ct.setAttribute('aria-expanded',open);ct.textContent=open?'닫기':'채팅'});setTimeout(()=>{const h=document.querySelector('.hint');if(h)h.style.display='none'},9000);}
-window.__dbg={scene,camera,renderer,me,people,hA,hD,U,composer,grade,bloom,set:(x,z,y,p)=>{me.position.set(x,0,z);yaw=y;pitch=p??pitch;snap=true}};
+window.__ground=ground;window.__blocked=blocked;window.__scrolls=HIDE;window.__dbg={scene,camera,renderer,me,people,hA,hD,U,composer,grade,bloom,set:(x,z,y,p)=>{me.position.set(x,0,z);yaw=y;pitch=p??pitch;snap=true}};
 loop();
 })().catch(e=>{console.error(e);const l=document.getElementById('load');if(l)l.textContent='3D를 불러오지 못했어요. 새로고침해 주세요.'});

@@ -44,6 +44,9 @@ export class Fig{
   this.t={};meta.bones.forEach(n=>this.t[n]=Q());this.drop=0;this.tdrop=0;this.tz=0;this.first=true;this.seed=Math.random()*10;this.mode='idle';this.sp=0;this.ph=0;this.nod=0}
  rot(n,x=0,y=0,z=0){this.t[n].setFromEuler(EU.set(x,y,z,'YXZ'))}
  arm(s,u,f){const r=RD[s],k=s==='L'?1:-1;a1.setFromUnitVectors(r,v1.set(u[0]*k,u[1],u[2]).normalize());a2.setFromUnitVectors(r,v1.set(f[0]*k,f[1],f[2]).normalize());this.t['sh'+s].copy(a1);this.t['el'+s].copy(a1).invert().multiply(a2)}
+ // 손에 든 것. 입 앞에 왔을 때 똑바로 서 보이게 붙인다.
+ hold(o){if(this.held)this.b.elR.remove(this.held);this.held=o;if(!o)return;const f=v1.set(-.5,.9,-.58).normalize();o.quaternion.setFromUnitVectors(RD.R,f).invert();o.position.set(0,.022,-.062).applyQuaternion(o.quaternion).add(v1.set(.182,-.222,-.03));this.b.elR.add(o)}
+ emote(k,o){const D={wave:2.4,clap:3,bow:2.7,praise:6,dance:6.2,jump:2.15,eat:8.6};if(!D[k])return;this.hold(k==='eat'?o||null:null);this.em={k,d:D[k]}}
  // mode: idle walk sit pray worship worship1 mic guitar keys drum talk
  update(t,dt,snap){const S=t+this.seed,m=this.mode,br=Math.sin(S*1.7)*.012,sw=Math.sin(S*.62)*.03;let drop=0,hy=0,hz=0;const seated=SITS.includes(m);if(snap||this.first)this.sp=seated?1:0;const was=this.sp;this.sp=seated?Math.min(1,was+dt/1.25):Math.max(0,was-dt/.95);const u=this.sp,mid=u>0&&u<1;
   this.rot('hip',0,0,0);this.rot('spine',.015+br,sw*.5,0);this.rot('neck',0,0,0);this.rot('head',-.02+Math.sin(S*.43)*.03,Math.sin(S*.31)*.16,Math.sin(S*.27)*.02);for(const s of['L','R']){this.rot('th'+s);this.rot('kn'+s);this.rot('an'+s)}
@@ -60,7 +63,16 @@ export class Fig{
   else if(m==='keys'){const w=Math.sin(S*3)*.05;this.arm('L',[-.18,-1,-.42],[.12+w,-.05,-1]);this.arm('R',[-.18,-1,-.42],[.12-w,-.05,-1]);this.rot('spine',-.10+br);this.rot('head',-.14,Math.sin(S*.7)*.12)}
   else if(m==='drum'){const w=Math.sin(S*6.5);this.arm('L',[-.3,-1,-.38],[.3,.05+w*.22,-1]);this.arm('R',[-.34,-.95,-.42],[.2,.14-w*.26,-1]);this.rot('spine',-.08);this.rot('head',-.03+Math.abs(w)*.04,Math.sin(S)*.15)}
   else rest();
-  const k=snap||this.first?1:1-Math.pow(.0008,dt*(m==='walk'?2.4:1.3));this.first=false;
+  // 몸짓과 간식: 서 있어도 앉아 있어도 겹쳐서 한다
+  const e=this.em;if(e){const q=t-(e.t0??(e.t0=t));if(q>e.d||m==='walk'||q<0){this.em=null;this.hold(null)}else{const w=Math.sin(q*11),free=!sit;
+   if(e.k==='wave'){this.arm('R',[-.62,.42,-.14],[-.18+w*.5,1,-.12]);this.rot('head',.02,-.08,w*.03)}
+   else if(e.k==='clap'){const c=Math.abs(Math.sin(q*9.5));for(const a of['L','R'])this.arm(a,[-.26,-.62,-.62],[.16+.42*c,.42,-1]);this.rot('head',.05+c*.03)}
+   else if(e.k==='bow'){const b=sm(0,.6,q)*(1-sm(1.6,2.5,q));if(free){this.rot('spine',-.78*b);this.rot('neck',-.18*b)}else this.rot('spine',-.4*b);this.rot('head',-.3*b);this.arm('L',[-.12,-1,-.02],[.05,-1,-.16]);this.arm('R',[-.12,-1,-.02],[.05,-1,-.16])}
+   else if(e.k==='praise'){for(const a of['L','R'])this.arm(a,[-.52,.6+Math.sin(q*2+(a==='L'?0:1))*.06,-.4],[-.12,1,-.1]);this.rot('head',.2);this.rot('spine',.03,Math.sin(q*2)*.07,Math.sin(q*2)*.05)}
+   else if(e.k==='dance'){const b=q*7.4,c=Math.sin(b),z=Math.sin(b/2);if(free){const k=.24+.2*Math.abs(c);this.rot('thL',k,.05);this.rot('thR',k,-.05);this.rot('knL',-2*k);this.rot('knR',-2*k);this.rot('anL',k);this.rot('anR',k);drop=.02+.05*Math.abs(c);this.rot('hip',0,z*.4,c*.06)}this.rot('spine',-.04,z*.3,c*.1);this.rot('head',.03,-z*.3,-c*.08);this.arm('L',[-.6,z>0?.6:-.55,-.35],[z>0?-.1:.5,z>0?1:.3,-.6]);this.arm('R',[-.6,z>0?-.55:.6,-.35],[z>0?.5:-.1,z>0?.3:1,-.6])}
+   else if(e.k==='jump'&&free){const u=(q%.72)/.72,a=Math.sin(Math.PI*u),c=1-sm(0,.22,u)+sm(.8,1,u);hy=Math.max(0,a-.12)*.42;this.rot('thL',.5*c);this.rot('thR',.5*c);this.rot('knL',-1*c);this.rot('knR',-1*c);this.rot('anL',.5*c);this.rot('anR',.5*c);drop=.09*c;for(const x of['L','R'])this.arm(x,[-.45,.9*a-.4,-.25],[-.15,1.2*a-.3,-.2])}
+   else if(e.k==='eat'){const u=(q%1.75)/1.75,g=sm(.05,.38,u)*(1-sm(.66,.95,u));this.arm('R',[-.2,-.86+.1*g,-.5-.1*g],[.34+.16*g,-.12+1.02*g,-1+.42*g]);this.rot('head',-.10*g+.03+(u>.45&&u<.95?Math.sin(q*16)*.022:0),-.06*g);this.rot('spine',-.04*g+br,0);if(!sit)this.arm('L',[-.16,-1,.02],[-.02,-1,-.2])}}}
+  const k=snap||this.first?1:1-Math.pow(.0008,dt*(m==='walk'?2.4:this.em?2.6:1.3));if(this.held&&this.em){const q=t-this.em.t0;this.held.scale.setScalar(q>this.em.d-1?.001:1-.62*Math.min(1,q/(this.em.d-1)))}this.first=false;
   if(mid){const D=sm(.14,.84,u),B=Math.sin(Math.PI*Math.min(1,D*.98+.01)),th=TH*D,ps=.30*B+.02*D,le=sm(0,.36,u)*(1-sm(.70,1,u)),rc=sm(.05,.4,u)*(1-sm(.74,.97,u));
    // 몸을 앞으로 숙이고, 손으로 방석을 짚으며 내려앉은 뒤 허리를 편다
    this.rot('hip',0,0,0);this.rot('thL',th,.07*D);this.rot('thR',th,-.07*D);this.rot('knL',-(th+ps));this.rot('knR',-(th+ps));this.rot('anL',ps);this.rot('anR',ps);this.rot('spine',-.05*D-.72*le);this.rot('neck',.20*le);this.rot('head',.16*le-.02,.0);
@@ -72,3 +84,4 @@ export class Fig{
   this.b.hip.position.y=J.hip[1]-this.drop+hy;this.b.hip.position.z=J.hip[2]+hz;this.shadow.position.z=mid?hz*.6:0;
   const bl=(S*.29)%1;this.u.look.value.x=m==='pray'||m==='worship'||m==='mic1'?1:bl>.965?1:0;this.u.look.value.y=Math.sin(S*.5)*.6;this.u.look.value.w=m==='mic'||m==='mic1'?.35+.35*Math.sin(S*4.4)*Math.sin(S*1.9):m==='talk'?.25+.25*Math.sin(S*7)*Math.sin(S*1.3):0;this.shadow.scale.set(sit?.95:.85,1,sit?1.0:.7)}
 }
+export{shGeo,shadowMat};

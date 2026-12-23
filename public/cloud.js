@@ -200,6 +200,9 @@
       case "adm":
         lead.done && lead.done(m);
         break;
+      case "pray":
+        prSubs.forEach((f2) => f2());
+        break;
       case "quiet":
         media.hush();
         break;
@@ -245,12 +248,14 @@
     peers: list,
     connected: () => up,
     async presence(p) {
-      const was = myP.h;
-      myP = { ...p };
+      const was = myP.h, q = { ...myP };
+      for (const k in p) if (p[k] === null) delete q[k];
+      else q[k] = p[k];
+      myP = q;
       const o = people.get(me);
       if (o) o.p = myP;
-      tx({ t: "p", p });
-      if (was !== p.h) media.sync();
+      tx({ t: "p", p: myP });
+      if (was !== myP.h) media.sync();
     },
     onPeers(f2) {
       peerSubs.add(f2);
@@ -281,6 +286,22 @@
     return () => {
     };
   } }) };
+  const pr = (op, o = {}) => wait({ t: "pr", op, ...o }), prSubs = /* @__PURE__ */ new Set();
+  window.__prayers = {
+    add: (x, w) => pr("add", { x, w }),
+    done: (id, v) => pr("done", { id, v: v ? 1 : 0 }),
+    del: (id) => pr("del", { id }),
+    list(f2, bad) {
+      let on = true;
+      const go = () => pr("list").then((r) => on && f2(r.l), (e) => on && bad(e));
+      prSubs.add(go);
+      go();
+      return () => {
+        on = false;
+        prSubs.delete(go);
+      };
+    }
+  };
   window.claude = { use: async (n) => {
     await inside;
     return { room, user, db }[n] || null;

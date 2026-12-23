@@ -1,4 +1,4 @@
-// 안디옥홀, 다메섹홀. 보내 주신 사진을 보고 만든 공간.
+// 보물찾기(2층 예배당)와 3층 카페. 보내 주신 사진을 보고 만든 공간.
 import * as T from 'three';
 import {Builder,cbox,ccyl,tube,merge,V} from './builder.js';
 const PI=Math.PI;
@@ -23,7 +23,7 @@ export function foldChair(){
  for(let i=-2;i<=2;i++)t.push([tube([[i*.075,.19,-.165],[i*.075,.186,.12]],.004,3,1)]);t.push([tube([[-.245,.19,-.165],[.245,.19,-.165]],.0065,4,1)]);t.push([tube([[-.217,.186,.12],[.217,.186,.12]],.0065,4,1)]);
  return{pad,frame:merge(t)}}
 const FOLD_OCC=[['fabric',.5,.27,.03,0,.735,.235,-.16],['fabric',.46,.05,.42,0,.455,-.01],['frame',.02,.72,.02,-.245,.42,0,.62],['frame',.02,.72,.02,.245,.42,0,.62],['frame',.02,.55,.02,-.215,.22,.07,-.78],['frame',.02,.55,.02,.215,.22,.07,-.78]];
-// 다메섹홀 금속 의자와 노란 스툴
+// 카페의 금속 의자와 노란 스툴
 export function tolix(){const t=[];const leg=(x,z,h)=>{const g=ccyl(.014,.026,h,8);return[g,x*1.13,h/2,z*1.13,z*.16/.19*-1*.0+(-z*.42),0,x*.42]};
  for(const a of[-1,1])for(const b of[-1,1])t.push(leg(a*.18,b*.18,.45));
  const seat=merge([[cbox(.42,.03,.42,.014),0,.455,0]]);
@@ -163,12 +163,12 @@ export function buildDamascus(){sd=23;const b=new Builder('dm');const W=42,D=36,
  b.shine('neon',new T.PlaneGeometry(6.4,1.2),-4,3.15,-17.70);
  b.quad('pic:chplus',V(6.2,2.02,-17.74),V(4.9,0,0),V(0,1.378,0),{dens:20,fit:true});b.tube('steel',[[6.15,3.41,-17.74],[11.15,3.41,-17.74]],.014,8,10);
  // 나무 계단석과 빈백
- for(let s=0;s<3;s++){const h=.45*(s+1),z=-17.8+.65+(2-s)*1.3,z1=z+.65;q('birch',[-19,h,z1],[30,0,0],[0,0,-1.3],{dens:20});q('birch',[-19,s*.45,z1],[30,0,0],[0,.45,0],{dens:18});b.quad('birch',V(11,0,z1),V(0,0,-1.3),V(0,h,0),{dens:12});b.quad('birch',V(-19,0,z1-1.3),V(0,0,1.3),V(0,h,0),{dens:12});b.box('timber',30,.03,.045,-4,h-.004,z1-.01,.008);b.solid(-19,11,z-.65,z+.65)}
+ for(let s=0;s<3;s++){const h=.45*(s+1),z=-17.8+.65+(2-s)*1.3,z1=z+.65;q('birch',[-19,h,z1],[30,0,0],[0,0,-1.3],{dens:20});q('birch',[-19,s*.45,z1],[30,0,0],[0,.45,0],{dens:18});b.quad('birch',V(11,0,z1),V(0,0,-1.3),V(0,h,0),{dens:12});b.quad('birch',V(-19,0,z1-1.3),V(0,0,1.3),V(0,h,0),{dens:12});b.box('timber',30,.03,.045,-4,h-.004,z1-.01,.008);}
  const bean=(m,x,y,z,s=1)=>{const g=new T.SphereGeometry(.46*s,24,18);const P=g.attributes.position;for(let i=0;i<P.count;i++){let a=P.getX(i),c=P.getY(i),d=P.getZ(i);const w=1+.05*Math.sin(a*14)*Math.cos(d*11);c=c*.62+Math.max(0,-d)*.55*s;c=Math.max(c,-.2*s);P.setXYZ(i,a*1.12*w,c,d*w)}g.computeVertexNormals();b.prop(m,g,x,y+.2*s,z)};
  bean('pink',-17.6,.9,-16);bean('pink',-16.2,1.35,-17.1,.9);bean('green',.4,.45,-14.9);bean('blue',7.6,1.35,-17.1,.95);bean('green',3.2,.9,-15.9,.85);bean('blue',-12.6,.45,-14.7,.9);
  for(const[x,y,z,m]of[[-8,.9,-15.7,'paper'],[-4,.45,-14.4,'book'],[5,.45,-14.5,'paper']])b.box(m,.22,.03,.3,x,y+.016,z,.005,0,.4);
  // 서쪽 낮은 나무 무대, 화면, 블라인드 창
- b.lbox('birch',-18.8,.2,-1,4.4,.4,30,'sen',{dens:12});q('birch',[-21,.4,14],[4.4,0,0],[0,0,-30],{dens:18,swap:true});b.box('timber',.045,.03,30,-16.62,.395,-1,.008);b.solid(-21,-16.6,-16,14);
+ b.lbox('birch',-18.8,.2,-1,4.4,.4,30,'sen',{dens:12});q('birch',[-21,.4,14],[4.4,0,0],[0,0,-30],{dens:18,swap:true});b.box('timber',.045,.03,30,-16.62,.395,-1,.008);b.solid(-21,-19,-18,-16);b.solid(-18.35,-17.85,.85,1.35);b.solid(-19.5,-18.9,-.65,-.15);b.solid(-20.6,-19.8,2.2,3);b.solid(-17.9,-17.3,1.4,1.75);
  b.box('blk',.06,2.95,5.2,-20.93,2.55,6,.012);b.push(b.glow,'scr2',new T.PlaneGeometry(4.98,2.8),b.mtx(-20.89,2.55,6,0,PI/2));tv(b,-20.86,2.5,-6.6,PI/2,1.7,0,'scr2');
  for(const z of[-12.6,-1.8,11.4]){b.shine('blinds',new T.PlaneGeometry(3.2,2.3),-20.96,2.35,z,0,PI/2);b.box('blkm',.1,.08,3.4,-20.93,3.54,z,.01);b.box('blkm',.12,.06,3.4,-20.92,1.17,z,.01);for(const s of[-1,1])b.box('blkm',.1,2.4,.06,-20.93,2.35,z+s*1.67,.01)}
  b.cyl('blk',.13,.13,.02,-18,.41,1.1,18);micStand(b,-18.1,.4,1.1,1.3);b.box('tabletop',.5,.03,.4,-19.2,1.4,-.4,.01);b.cyl('blk',.02,.02,1,-19.2,.9,-.4,8);b.cyl('blk',.18,.18,.02,-19.2,.41,-.4,18);b.box('alu',.32,.012,.22,-19.2,1.425,-.4,.004);guitar(b,-20.2,.4,2.6,1.3,'guitar');speaker(b,-20.3,2.9,2.4,PI/2-.3,.4,.6,.34);speaker(b,-20.3,2.9,9.6,PI/2+.3,.4,.6,.34);
