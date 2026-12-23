@@ -1,0 +1,20 @@
+// 서버 규칙 시험: 켜 둔 `npm run dev` 에 여러 사람인 척 붙어 본다. (.dev.vars 의 ADMIN_KEY 를 읽는다)
+import fs from 'node:fs';
+const U = process.env.URL || 'http://127.0.0.1:8787', KEY = /ADMIN_KEY=(.*)/.exec(fs.readFileSync('.dev.vars', 'utf8'))[1].trim(); let bad = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) bad++; }, nap = ms => new Promise(r => setTimeout(r, ms));
+const person = async (name, cid) => { const w = new WebSocket(U.replace('http', 'ws') + '/ws', {headers: {Origin: U}}), log = []; w.onmessage = e => log.push(e.data === 'pong' ? {t: 'pong'} : JSON.parse(e.data)); await new Promise((r, n) => { w.onopen = r; w.onerror = n; }); const tx = m => w.send(JSON.stringify(m)); if (name) { tx({t: 'hi', name, cid, p: {h: 'a', x: 1, z: 2}}); await nap(150); } return {w, log, tx, last: t => log.filter(m => m.t === t).at(-1), id: log.find(m => m.t === 'wel')?.id}; };
+const a = await person('가온', 'c1'), b = await person('  나래<b>  ', 'c2'), c = await person('다솜', 'c3');
+ok(a.id && b.id && a.id !== b.id, '이름만으로 들어옴'); ok(c.last('wel').people.length === 3, '세 사람이 보임'); ok(a.log.filter(m => m.t === 'in').length === 2, '들어온 소식'); ok(c.last('wel').people.some(p => p.name === '나래<b>'), '이름 다듬기');
+a.tx({t: 'p', p: {h: 'd', x: 210, z: 3, r: 1, s: 1, y: 'x', evil: 'z'}}); await nap(300); const ps = b.last('ps'); ok(ps && ps.l[0][0] === a.id && ps.l[0][1].x === 210 && !('evil' in ps.l[0][1]), '걸음 나누기'); 
+a.tx({t: 'e', r: '', k: 'chat', d: {t: '안녕하세요'}}); await nap(120); ok(b.last('e').d.t === '안녕하세요' && b.last('e').id === a.id, '채팅');
+const dm = 'dm-' + [a.id, b.id].sort().join('-'); a.tx({t: 'e', r: dm, k: 'chat', d: {t: '둘만'}}); await nap(120); ok(b.last('e').d.t === '둘만' && a.last('e').d.t === '둘만' && c.last('e').d.t !== '둘만', '1:1 은 두 사람에게만'); const n = b.log.length; c.tx({t: 'e', r: dm, k: 'chat', d: {t: '끼어들기'}}); await nap(120); ok(b.log.length === n, '남의 1:1 에 못 끼어듦');
+b.tx({t: 'set', n: 1, doc: 'config/slide', d: {t: '장난'}}); await nap(120); ok(b.last('saved').ok === false && !c.last('doc'), '인도자가 아니면 화면 글을 못 바꿈');
+b.tx({t: 'q', n: 5, op: 'pub', kind: 'scr', sdp: 'x', mids: [{mid: '0', k: 'video'}]}); await nap(120); ok(b.last('a').err === 'leader_only', '인도자가 아니면 화면 공유 못 함');
+b.tx({t: 'adm', key: 'wrong'}); await nap(120); ok(b.last('adm').ok === false, '틀린 열쇠'); a.tx({t: 'adm', key: KEY}); await nap(120); ok(a.last('adm').ok === true, '맞는 열쇠');
+a.tx({t: 'set', n: 2, doc: 'config/links', d: {antioch: 'javascript:alert(1)', damascus: ''}}); await nap(100); ok(a.last('saved').ok === false, '이상한 링크 거절'); a.tx({t: 'set', n: 3, doc: 'config/slide', d: {t: '여호와는 나의 목자시니'}}); await nap(150); ok(c.last('doc')?.d.t === '여호와는 나의 목자시니', '화면 글이 모두에게'); const d = await person('라온', 'c4'); ok(d.last('wel').db['config/slide'].t.startsWith('여호와'), '나중에 온 사람에게도');
+a.tx({t: 'set', n: 4, doc: 'config/slide', d: {t: ''}}); a.w.send('ping'); await nap(100); ok(a.last('pong'), 'ping');
+b.w.close(); await nap(200); ok(c.last('out')?.id === b.id, '나간 소식'); ok((await fetch(U + '/ws')).status === 426, '/ws 는 소켓만');
+const evil = await new Promise(r => { const w = new WebSocket(U.replace('http', 'ws') + '/ws', {headers: {Origin: 'https://evil.example'}}); w.onopen = () => r('open'); w.onerror = () => r('refused'); }); ok(evil === 'refused', '다른 사이트에서는 못 붙음');
+const raw = await person(); raw.tx({t: 'e', k: 'chat', d: {t: '몰래'}}); await nap(100); ok(c.last('e').d.t !== '몰래', '이름 없이는 말 못 함');
+for (let i = 0; i < 20; i++) c.tx({t: 'e', r: '', k: 'chat', d: {t: 'x' + i}}); await nap(200); ok(d.log.filter(m => m.t === 'e').length <= 12 && c.last('slow'), '도배 막기');
+console.log(bad ? bad + ' 실패' : '모두 통과'); process.exit(bad ? 1 : 0);

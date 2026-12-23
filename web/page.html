@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>에듀센터 3D 공간</title>
+<meta name="claude:search" content="교회 청년부 예배당 두 곳을 아바타로 걸어 다니는 3D 가상 공간입니다. 조명 트러스와 현수막이 있는 무대, 150석 접이식 의자의 예배당과, 노출 천장과 파란 네온, 나무 계단석이 있는 모임 홀을 둘러보고 각 홀의 온라인 모임 링크로 들어갈 수 있습니다. 메타버스 스타일의 실내 공간 페이지입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#0d1018);--ink:light-dark(#16161d,#eef0f6);--sub:light-dark(#555866,#a9adbd);--acc:#ff7a3d;--deep:#10142a;--card:light-dark(#ffffff,#161b29);--line:light-dark(#e2ddd2,#262c3e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:relative;height:100vh;height:100dvh;min-height:0;background:var(--deep);overflow:hidden;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#cfd4e6;font-size:15px;text-align:center;padding:20px}
+.tp{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px}
+.tp button,.pad button,#zone a,#zone button{font:700 14px "Noto Sans KR",sans-serif;border:0;border-radius:999px;cursor:pointer}
+.tp button{background:rgba(10,14,28,.55);color:#fff;padding:9px 14px;min-height:40px;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12)}
+.tp button:focus-visible,.pad button:focus-visible,#zone button:focus-visible{outline:3px solid var(--acc)}
+#floor{position:absolute;top:64px;left:12px;color:#fff;font:900 15px "Noto Sans KR",sans-serif;background:var(--acc);padding:4px 12px;border-radius:999px}
+.pad{position:absolute;right:14px;bottom:14px;z-index:2;display:grid;grid-template-columns:repeat(3,50px);gap:6px}
+.pad button{width:50px;height:50px;background:rgba(10,14,28,.55);color:#fff;font-size:18px;border-radius:14px;user-select:none;-webkit-user-select:none;backdrop-filter:blur(8px)}
+#zone{position:absolute;left:14px;bottom:14px;max-width:min(360px,calc(100% - 190px));background:rgba(255,255,255,.95);color:#16161d;border-radius:16px;padding:14px 16px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#zone h3{margin:0 0 4px;font-size:18px}
+#zone p{margin:0 0 10px;font-size:14px;color:#444}
+#zone .acts{display:flex;flex-wrap:wrap;gap:6px}
+#zone a,#zone button{display:inline-block;background:var(--acc);color:#fff;padding:10px 16px;text-decoration:none;min-height:44px}
+#zone button.alt{background:#1b2a4a}
+#zone .no{font-size:13px;color:#777}
+.hint{position:absolute;left:14px;bottom:14px;color:#cfd4e6;font-size:13px;background:rgba(10,14,28,.5);padding:6px 10px;border-radius:10px}
+#who{position:absolute;top:64px;left:150px;color:#fff;font:700 14px "Noto Sans KR",sans-serif;background:rgba(10,14,28,.55);padding:4px 12px;border-radius:999px}
+#zoombtn{position:absolute;top:100px;left:12px;background:#2d8cff;color:#fff;font:700 14px "Noto Sans KR",sans-serif;padding:8px 14px;border-radius:999px;text-decoration:none;z-index:2}#zoombtn[hidden]{display:none}
+#gear{position:absolute;top:12px;right:324px;background:rgba(10,14,28,.6);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:8px 14px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px;cursor:pointer;z-index:3}#gear[hidden]{display:none}
+#chattoggle{display:none}
+#settings{position:fixed;inset:0;background:rgba(5,8,18,.7);z-index:20;overflow:auto}#settings[hidden]{display:none}#settings .wrap{background:var(--bg);color:var(--ink);max-width:760px;margin:40px auto;border-radius:18px;padding:22px}.srow{display:flex;justify-content:space-between;align-items:center}.srow button{background:#2b3a66;color:#fff;border:0;border-radius:999px;padding:8px 16px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px;cursor:pointer}
+@media(max-width:700px){#chat{display:none!important}#chat.open{display:flex!important;top:auto;bottom:130px;left:10px;right:10px;width:auto;height:min(34vh,260px)}#chattoggle{display:block;position:absolute;right:14px;bottom:128px;background:var(--acc);color:#fff;border:0;border-radius:999px;padding:10px 16px;font:700 14px "Noto Sans KR",sans-serif;min-height:44px;z-index:4}#stage.chatopen #chattoggle{bottom:calc(min(34vh,260px) + 140px)}#stage.chatopen #zone,#stage.chatopen #near{display:none!important}#gear{right:12px;top:auto;bottom:184px}.tp button{padding:7px 11px;min-height:36px;font-size:13px}#who{left:auto;right:12px;top:12px}#zoombtn{top:auto;bottom:80px;left:12px}#zone{bottom:150px;max-width:calc(100% - 100px);padding:10px 12px}#zone p{display:none}#slideview{right:12px;top:56px;font-size:17px;max-height:30%}#settings .wrap{margin:0;border-radius:0;min-height:100%}}
+#chat{position:absolute;top:12px;right:12px;width:300px;height:calc(100% - 160px);display:flex;flex-direction:column;background:rgba(10,14,28,.62);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:14px;color:#eef0f6;overflow:hidden}
+.chead{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1)}.chead button{font:700 13px "Noto Sans KR",sans-serif;color:#eef0f6;background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 12px;min-height:34px;cursor:pointer}.chead button[aria-pressed=true]{background:#fff;color:#141a2e}
+#lead{border-top:1px solid rgba(255,255,255,.12);padding:10px}#lead label{display:block;font-size:12px;color:#c9cde0;margin-bottom:4px}#leadin{width:100%;font:15px "Noto Sans KR",sans-serif;border-radius:10px;border:0;padding:8px;resize:vertical}.lrow{display:flex;gap:6px;margin-top:6px}.lrow button{flex:1;background:var(--acc);color:#fff;border:0;border-radius:10px;min-height:40px;font:700 13px "Noto Sans KR",sans-serif;cursor:pointer}.lrow button.alt{background:#2b3a66}
+#seatbar{position:absolute;left:50%;transform:translateX(-50%);top:12px;background:rgba(255,255,255,.95);color:#16161d;border-radius:999px;padding:6px 8px 6px 16px;font:700 14px "Noto Sans KR",sans-serif;display:flex;align-items:center;gap:10px;z-index:3}#seatbar[hidden],#slideview[hidden],#near[hidden],#lead[hidden]{display:none}#seatzoom{background:#2d8cff;color:#fff;border-radius:999px;padding:8px 14px;font:700 14px "Noto Sans KR",sans-serif;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}#seatzoom[hidden]{display:none}#seatbar button{background:#2b3a66;color:#fff;border:0;border-radius:999px;padding:8px 14px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px;cursor:pointer}
+#slideview{position:absolute;left:14px;right:330px;top:64px;max-height:36%;overflow:auto;background:linear-gradient(135deg,rgba(19,32,74,.92),rgba(59,31,92,.92));color:#fff;border-radius:14px;padding:18px 22px;font:700 clamp(18px,2.4vw,26px)/1.5 "Noto Sans KR",sans-serif;text-align:center;white-space:pre-wrap;z-index:2}
+@media(max-width:600px){#slideview{right:14px}}
+#near{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;background:rgba(255,255,255,.95);color:#16161d;border-radius:999px;padding:8px 10px 8px 16px;font:700 14px "Noto Sans KR",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:3}#near button{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:8px 14px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px;cursor:pointer}
+#chatlog{flex:1;overflow-y:auto;padding:8px 12px;font-size:14px;line-height:1.45}
+#chatlog .msg{margin:6px 0}#chatlog .msg b{color:#ffb38a;margin-right:6px}#chatlog .me b{color:#9fd0ff}
+#chatnote{font-size:12px;color:#c9cde0;padding:0 12px}
+#chatf{display:flex;gap:6px;padding:10px}#chatin{flex:1;font:16px "Noto Sans KR",sans-serif;padding:8px 10px;border-radius:10px;border:0;min-height:40px}#chatf button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:0 12px;font:700 14px "Noto Sans KR",sans-serif;min-height:40px}
+@media(max-width:700px){.hint{display:none}#floor{top:56px;font-size:13px}}
+</style>
+<section id="stage" aria-label="3D 공간">
+<div id="load">3D 공간을 불러오는 중…</div>
+<div class="tp" id="tp"></div>
+<div id="floor">2층 · 안디옥홀</div>
+<div id="who">연결하는 중…</div>
+<button type="button" id="gear" hidden aria-label="설정">⚙ 설정</button>
+<button type="button" id="chattoggle" aria-expanded="false">채팅</button>
+<a id="zoombtn" hidden target="_blank" rel="noopener">줌으로 목소리·화면 공유</a>
+<aside id="chat" aria-label="채팅"><div class="chead" id="ctabs"><button type="button" data-t="all" aria-pressed="true">전체 대화</button><button type="button" data-t="dm" id="tabdm" hidden aria-pressed="false">1:1</button></div><div id="chatlog" aria-live="polite"></div><div id="chatnote"></div><div id="lead" hidden><form id="leadf"><label for="leadin">인도자 · 무대 화면에 띄울 글</label><textarea id="leadin" rows="3" maxlength="400" placeholder="말씀, 찬양 가사, 광고를 적어 주세요"></textarea><div class="lrow"><button type="submit">화면에 띄우기</button><button type="button" id="stagebtn" class="alt">무대로 올라가기</button></div></form></div><form id="chatf"><input id="chatin" maxlength="200" placeholder="메시지를 입력하세요" autocomplete="off" aria-label="채팅 메시지"><button type="submit">보내기</button></form></aside>
+<div class="hint">WASD·방향키로 걷기 · 화면을 끌어 둘러보기 · 의자를 누르면 앉기</div>
+<div id="zone" role="status"></div>
+<div id="near" hidden></div>
+<div id="seatbar" hidden><span>자리에 앉았어요</span><a id="seatzoom" hidden target="_blank" rel="noopener">줌으로 화면 보기</a><button type="button" id="standbtn">일어나기</button></div>
+<div id="slideview" hidden><div id="slidetext">아직 띄운 화면이 없어요.</div></div>
+<div class="pad" aria-label="이동 버튼">
+<span></span><button data-k="f" aria-label="앞으로">▲</button><span></span>
+<button data-k="l" aria-label="왼쪽">◀</button><button data-k="b" aria-label="뒤로">▼</button><button data-k="r" aria-label="오른쪽">▶</button>
+</div>
+</section>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:28px 16px}
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.room{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.room h3{margin:0 0 2px;font-size:18px}
+.room .fl{font-size:13px;color:var(--acc);font-weight:700}
+.room p{margin:4px 0 10px;color:var(--sub);font-size:14px}
+.room label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+.room input{width:100%;font:16px "Noto Sans KR",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.room input:focus-visible{outline:3px solid var(--acc)}
+h2{font:900 clamp(24px,3.4vw,32px)/1.15 "Noto Sans KR",sans-serif;margin:0 0 6px}
+.lead{color:var(--sub);margin:0 0 18px;max-width:70ch}
+.note{background:var(--deep);color:#e9ecf6}
+.note li{margin-bottom:8px}
+.note b{color:#ffb38a}
+</style>
+<div id="settings" hidden role="dialog" aria-label="설정"><div class="wrap"><div class="srow"><h2>설정</h2><button type="button" id="closeset">닫기</button></div><p class="lead">이 화면은 편집 권한이 있는 분에게만 보여요. 넣은 링크는 들어오는 모두에게 똑같이 보여요.</p>
+<h2>방마다 모임 링크 넣기</h2>
+
+<div class="rooms" id="rooms"></div>
+<h2 style="margin-top:32px">줌에서 진행할 때 이렇게 맞춰 주세요</h2>
+<p class="lead">진행하는 분은 얼굴과 화면을 보여 주고, 참여하는 분들은 목소리만 쓰는 방식이에요.</p>
+<ol style="max-width:70ch;padding-left:20px">
+<li>진행자는 비디오를 켜고 들어가요.</li>
+<li>회의 중 아래 <b>보안</b> 메뉴를 열어, 참가자 허용 항목에서 <b>비디오 시작</b>과 <b>화면 공유</b>를 꺼요.</li>
+<li>참가자 오디오(음소거 해제)는 켜 두면, 함께 기도하고 나눌 수 있어요.</li>
+<li>진행자가 <b>화면 공유</b>로 말씀이나 개관 슬라이드를 띄워요.</li>
+</ol>
+<p id="savenote" class="lead"></p></div></div>
+
+
+<script src="app.js"></script>
+<script>setTimeout(()=>{const l=document.getElementById('load');if(l)l.textContent='3D를 불러오지 못했어요. 새로고침해 주세요.'},60000)</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

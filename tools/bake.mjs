@@ -1,0 +1,36 @@
+// node 전용: 공간을 만들어 bake 입력으로 내보내고, 결과를 webp/bin으로 묶는다
+import * as T from 'three';import fs from 'fs';import {spawnSync} from 'child_process';import {createCanvas} from '@napi-rs/canvas';
+import {buildAntioch,buildDamascus} from '../src/halls.js';import {MATS,GLOW,Builder,lin} from '../src/builder.js';
+const which=process.argv[2],spp=+process.argv[3]||32,scale=+process.argv[4]||1;
+const b=which==='an'?buildAntioch():buildDamascus();if(scale!==1)b.charts.forEach(c=>{c.w=Math.max(3,Math.round(c.w*scale));c.h=Math.max(3,Math.round(c.h*scale))});b.pack();
+const mats=[],mi={};const M=k=>{if(mi[k]===undefined){mi[k]=mats.length;if(k.startsWith('g:')){const g=GLOW[k.slice(2)];mats.push([0.05,.05,.05,...lin(g.em).map(v=>v*g.i)])}else{const m=MATS[k];if(!m)throw Error('mat '+k);mats.push([...lin(m.avg??m.color).map(v=>Math.min(.85,v)),0,0,0])}}return mi[k]};
+const tris=[];let flipped=0;const add=(P,N,I,m,fix=true)=>{const v=(i,k)=>P[i*3+k];for(let t=0;t<I.length;t+=3){let[a,c,d]=[I[t],I[t+1],I[t+2]];if(fix&&N){const u=[0,1,2].map(k=>v(c,k)-v(a,k)),w=[0,1,2].map(k=>v(d,k)-v(a,k));const n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];let s=0;for(const i of[a,c,d])for(let k=0;k<3;k++)s+=n[k]*N[i*3+k];if(s<0){[c,d]=[d,c];flipped++}}tris.push(v(a,0),v(a,1),v(a,2),v(c,0),v(c,1),v(c,2),v(d,0),v(d,1),v(d,2),m)}};
+for(const k in b.lm)add(b.lm[k].p,b.lm[k].n,b.lm[k].i,M(k));let f0=flipped;console.log('lm flips',f0);
+const vp=[],order=[];for(const k in b.pr){const p=b.pr[k];if(k!=='acr'){const f=flipped;add(p.p,p.n,p.i,M(k));if(flipped-f>0)console.log('flip',k,flipped-f,'/',p.i.length/3)}order.push([k,p.p.length/3]);for(let i=0;i<p.p.length;i+=3)vp.push(p.p[i],p.p[i+1],p.p[i+2],p.n[i],p.n[i+1],p.n[i+2])}
+for(const k in b.glow){if(k==='neon'){const p=b.glow[k].p,y=(Math.max(p[1],p[4],p[7],p[10])+Math.min(p[1],p[4],p[7],p[10]))/2,x=(p[0]+p[3]+p[6]+p[9])/4,z=p[2];for(const dy of[-.14,.14]){const q=[-2.6,-.012,2.6,-.012,2.6,.012,-2.6,.012];const P=[];for(let i=0;i<8;i+=2)P.push(x+q[i],y+dy+q[i+1],z);add(P,[0,0,1,0,0,1,0,0,1,0,0,1],[0,1,2,0,2,3],M('g:neon'));add(P.map((v,i)=>i%3===2?v-.03:v),[0,0,-1,0,0,-1,0,0,-1,0,0,-1],[0,1,2,0,2,3],M('g:neon'))}continue}add(b.glow[k].p,b.glow[k].n,b.glow[k].i,M('g:'+k))}
+b.occ.forEach(([m,g,mx])=>{const h=g.clone().applyMatrix4(mx);add(h.attributes.position.array,h.attributes.normal.array,h.index.array,M(m))});
+// 의자 한 개의 자기 그늘은 따로 굽지 않고 꼭짓점 AO로
+const pr=b.probe,probes=[];for(let z=0;z<pr.n[2];z++)for(let y=0;y<pr.n[1];y++)for(let x=0;x<pr.n[0];x++)probes.push(pr.o[0]+x*pr.s[0],pr.o[1]+y*pr.s[1],pr.o[2]+z*pr.s[2]);
+const F=[];const head=Int32Array.from([tris.length/10,mats.length,b.spots.length,b.charts.length,probes.length/3,vp.length/6,0,0]);
+mats.forEach(m=>F.push(...m));for(const t of tris)F.push(t);b.spots.forEach(s=>F.push(s.p.x,s.p.y,s.p.z,s.d.x,s.d.y,s.d.z,...s.c,s.ci,s.co,s.r));b.charts.forEach(c=>F.push(c.o.x,c.o.y,c.o.z,c.u.x,c.u.y,c.u.z,c.v.x,c.v.y,c.v.z,c.n.x,c.n.y,c.n.z,c.w,c.h));for(const p of probes)F.push(p);for(const v of vp)F.push(v);
+fs.writeFileSync(`out/${which}.in`,Buffer.concat([Buffer.from(head.buffer),Buffer.from(Float32Array.from(F).buffer)]));
+console.log('atlas',b.LW,b.LH,'texels',b.charts.reduce((a,c)=>a+c.w*c.h,0),'propverts',vp.length/6);if(process.argv.includes('dry'))process.exit();
+const t0=Date.now();const r=spawnSync('tools/bake',[`out/${which}.in`,`out/${which}.raw`,String(spp),...(which==='an'?['.066','.061','.056']:['.050','.046','.042'])],{stdio:'inherit'});console.log('bake s',(Date.now()-t0)/1000,r.status);
+const raw=fs.readFileSync(`out/${which}.raw`);const A=new Float32Array(raw.buffer,raw.byteOffset,raw.length/4);
+let off=0;const RANGE=10;const enc=v=>Math.max(0,Math.min(255,Math.round(Math.sqrt(Math.max(0,v)/RANGE)*255)));
+const W=b.LW,H=b.LH,img=new Uint8ClampedArray(W*H*4);let sum=0,cnt=0,mx=0;
+b.charts.forEach(c=>{let w=c.w,h=c.h,px=new Float32Array(w*h*3),ok=new Uint8Array(w*h);for(let i=0;i<w*h;i++){for(let k=0;k<3;k++)px[i*3+k]=A[off+i*4+k];ok[i]=A[off+i*4+3]<.25?1:0}off+=w*h*4;
+ // 파묻힌 칸은 이웃 빛으로 메운다
+ for(let it=0;it<48;it++){let miss=0;const o2=ok.slice();for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(ok[i])continue;let n=0,s=[0,0,0];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const j=Y*w+X;if(ok[j]){n++;for(let k=0;k<3;k++)s[k]+=px[j*3+k]}}if(n){for(let k=0;k<3;k++)px[i*3+k]=s[k]/n;o2[i]=1}else miss++}ok=o2;if(!miss)break}
+ // 잡음 제거: 밝기 경계(그림자)를 지키며 넓게 흐린다(à-trous)
+ {let L=new Float32Array(w*h);const K=[.0625,.25,.375,.25,.0625],sg=spp>=200?.10:spp>=40?.2:.34;for(let it=0;it<4;it++){const st=1<<it;if(st*4>Math.min(w,h)&&it>0)break;for(let i=0;i<w*h;i++)L[i]=Math.log(px[i*3]*.3+px[i*3+1]*.6+px[i*3+2]*.1+.03);
+  // 비교용 밝기는 3x3으로 한번 눌러 튀는 점에 속지 않게
+  const G=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const g=dx&&dy?1:dx||dy?2:4;s+=L[Y*w+X]*g;n+=g}G[y*w+x]=s/n}
+  const q=new Float32Array(px.length);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,l=G[i];let ws=0,a=0,b2=0,c2=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx*st,Y=y+dy*st;if(X<0||Y<0||X>=w||Y>=h)continue;const j=Y*w+X,d=(G[j]-l)/(sg/(1+it*.4)),g=K[dx+2]*K[dy+2]*Math.exp(-d*d);ws+=g;a+=px[j*3]*g;b2+=px[j*3+1]*g;c2+=px[j*3+2]*g}q[i*3]=a/ws;q[i*3+1]=b2/ws;q[i*3+2]=c2/ws}px=q}}
+ for(let y=-2;y<h+2;y++)for(let x=-2;x<w+2;x++){const X=Math.min(w-1,Math.max(0,x)),Y=Math.min(h-1,Math.max(0,y)),i=(Y*w+X)*3,o=((H-1-(c.py+y))*W+c.px+x)*4;for(let k=0;k<3;k++)img[o+k]=enc(px[i+k]);img[o+3]=255}
+ for(let i=0;i<px.length;i+=3){const l=(px[i]+px[i+1]+px[i+2])/3;sum+=l;cnt++;mx=Math.max(mx,l)}});
+for(let i=3;i<img.length;i+=4)img[i]=255;const cv=createCanvas(W,H),g=cv.getContext('2d'),id=g.createImageData(W,H);id.data.set(img);g.putImageData(id,0,0);fs.writeFileSync(`out/lm_${which}.webp`,cv.toBuffer('image/webp',90));
+const nv=vp.length/6;const vb=new Uint8Array(nv*3);for(let i=0;i<nv;i++)for(let k=0;k<3;k++)vb[i*3+k]=enc(A[off+i*4+k]);off+=nv*4;fs.writeFileSync(`out/vx_${which}.bin`,vb);
+const np=probes.length/3,[nx,ny,nz]=pr.n;let P=[];for(let i=0;i<np;i++)P.push(Array.from(A.subarray(off+i*13,off+i*13+13)));let bad=P.map(p=>p[12]>.12);for(let it=0;it<12&&bad.some(v=>v);it++){const nb=bad.slice(),NP=P.map(p=>p.slice());for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const i=(z*ny+y)*nx+x;if(!bad[i])continue;let n=0,s=new Array(12).fill(0);for(const[dx,dy,dz]of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const X=x+dx,Y=y+dy,Z=z+dz;if(X<0||Y<0||Z<0||X>=nx||Y>=ny||Z>=nz)continue;const j=(Z*ny+Y)*nx+X;if(!bad[j]){n++;for(let k=0;k<12;k++)s[k]+=P[j][k]}}if(n){NP[i]=s.map(v=>v/n);nb[i]=false}}P=NP;bad=nb}
+const pb=new Uint8Array(np*6);P.forEach((p,i)=>{const l=p[0]*.3+p[1]*.6+p[2]*.1+1e-4;for(let k=0;k<3;k++)pb[i*6+k]=enc(p[k]);for(let a=0;a<3;a++){const d=(p[3+a*3]*.3+p[4+a*3]*.6+p[5+a*3]*.1)/l;pb[i*6+3+a]=Math.max(0,Math.min(255,Math.round((d/4+.5)*255)))}});fs.writeFileSync(`out/pb_${which}.bin`,pb);
+console.log('avg E',(sum/cnt).toFixed(3),'max',mx.toFixed(2),'lm KB',fs.statSync(`out/lm_${which}.webp`).size>>10,'vx',nv*3>>10,'pb',np*6>>10);
