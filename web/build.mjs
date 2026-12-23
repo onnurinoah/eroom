@@ -11,5 +11,5 @@ sw('이 화면은 편집 권한이 있는 분에게만 보여요.', '이 화면�
 sw('</section>', rd('cloud.html') + '</section>\n' + rd('door.html'));
 sw('<script src="app.js"></script>', `<script src="${ver('cloud.js')}"></script>\n<script src="${ver('app.js')}"></script>`);
 fs.writeFileSync('public/index.html', h);
-fs.writeFileSync('public/_headers', '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Permissions-Policy: camera=(), geolocation=(), microphone=(self), display-capture=(self)\n/app.js\n  Cache-Control: public, max-age=31536000, immutable\n/cloud.js\n  Cache-Control: public, max-age=31536000, immutable\n');
+fs.writeFileSync('public/_headers', '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: SAMEORIGIN\n  Permissions-Policy: camera=(self), geolocation=(), microphone=(self), display-capture=(self)\n/app.js\n  Cache-Control: public, max-age=31536000, immutable\n/cloud.js\n  Cache-Control: public, max-age=31536000, immutable\n');
 console.log('public/', fs.readdirSync('public').map(f => f + ' ' + (fs.statSync('public/' + f).size / 1024 | 0) + 'KB').join(', '));

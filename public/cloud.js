@@ -302,14 +302,16 @@
       };
     }
   };
+  let solo = false;
   window.claude = { use: async (n) => {
     await inside;
-    return { room, user, db }[n] || null;
+    return !solo && { room, user, db }[n] || null;
   } };
   const media = (() => {
+    const phone = matchMedia("(pointer: coarse)").matches;
     const ICE = { bundlePolicy: "max-bundle", iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] };
-    const mine = { mic: null, scr: null };
-    let micStream = null, micOn = false, micBusy = false, scrStream = null, big = false, sitting = false;
+    const mine = { mic: null, scr: null, cam: null };
+    let micStream = null, micOn = false, micBusy = false, scrStream = null, camStream = null, camBusy = false, big = false, sitting = false;
     let sub = null, running = false, again = false, fails = 0, retry = 0;
     const have = /* @__PURE__ */ new Map(), sound = $("sounds"), vid = $("screenv");
     const until = (pc, ms = 15e3) => new Promise((ok, no) => {
@@ -336,10 +338,10 @@
       drop(kind);
       const pc = new RTCPeerConnection(ICE), slot = mine[kind] = { pc, stream };
       try {
-        const trs = stream.getTracks().map((t) => pc.addTransceiver(t, { direction: "sendonly", ...t.kind === "video" ? { sendEncodings: [{ maxBitrate: 25e5 }] } : {} }));
+        const trs = stream.getTracks().map((t) => pc.addTransceiver(t, { direction: "sendonly", ...t.kind === "video" ? { sendEncodings: [{ maxBitrate: kind === "cam" ? 26e4 : 25e5 }] } : {} }));
         await pc.setLocalDescription(await pc.createOffer());
         const r = await rpc("pub", { kind, on, sdp: pc.localDescription.sdp, mids: trs.map((t) => ({ mid: t.mid, k: t.sender.track.kind })) });
-        await pc.setRemoteDescription({ type: "answer", sdp: tune(r.sdp, kind) });
+        await pc.setRemoteDescription({ type: "answer", sdp: kind === "cam" ? r.sdp : tune(r.sdp, kind) });
         await until(pc);
         if (mine[kind] !== slot) return;
         await rpc("live", { kind });
@@ -352,8 +354,13 @@
       }
     }
     const again1 = (kind) => {
-      const st = kind === "mic" ? micStream : scrStream;
+      const st = { mic: micStream, scr: scrStream, cam: camStream }[kind];
       if (st) publish(kind, st, micOn).catch(() => {
+        if (kind === "cam") {
+          endCam();
+          say("얼굴 연결이 끊겼어요. 다시 켜 주세요.");
+          return;
+        }
         say(kind === "mic" ? "마이크 연결이 끊겼어요. 마이크 버튼을 다시 눌러 주세요." : "화면 공유 연결이 끊겼어요. 다시 공유해 주세요.");
         kind === "mic" ? endMic() : stopShare();
       });
@@ -373,17 +380,77 @@
       audioMode();
       paint();
     }
+    function face(id, track) {
+      const f2 = document.createElement("figure"), v = document.createElement("video"), c = document.createElement("figcaption"), p = people.get(id);
+      f2.dataset.id = id;
+      if (id === me) f2.className = "mine";
+      v.muted = true;
+      v.autoplay = true;
+      v.setAttribute("playsinline", "");
+      v.setAttribute("muted", "");
+      v.srcObject = new MediaStream([track]);
+      c.textContent = id === me ? "나" : p ? p.name : "참여자";
+      f2.append(v, c);
+      id === me ? $("faces").prepend(f2) : $("faces").append(f2);
+      const q = v.play();
+      q && q.catch(() => {
+      });
+      setTimeout(crowd, 0);
+      return f2;
+    }
+    const crowd = () => $("stage").classList.toggle("faces", !!$("faces").children.length);
+    async function toggleCam() {
+      if (camBusy) return;
+      if (camStream) return endCam();
+      if (!voice) return say("얼굴 연결 준비가 아직 끝나지 않았어요.");
+      if (!canMic()) return say(inKakao ? other : "이 브라우저에서는 얼굴을 켤 수 없어요. 크롬이나 사파리로 열어 주세요.", 9e3);
+      camBusy = true;
+      paint();
+      try {
+        const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } } });
+        camStream = st;
+        const t = st.getVideoTracks()[0];
+        t.addEventListener("ended", () => {
+          if (camStream === st) endCam();
+        });
+        await publish("cam", st, true);
+        if (camStream === st) {
+          camTile = face(me, t);
+          say("얼굴이 켜졌어요. 같은 홀에 있는 분들에게 보여요.");
+        }
+      } catch (e) {
+        const n = e && e.name;
+        endCam();
+        say(n === "NotAllowedError" ? inKakao ? other : "카메라 사용을 허락해 주셔야 켤 수 있어요. 주소창 옆 단추에서 바꿀 수 있어요." : n === "NotFoundError" ? "카메라를 찾지 못했어요." : e && e.message === "cam_full" ? "지금은 얼굴을 켠 분이 많아요. 조금 뒤에 다시 눌러 주세요." : "얼굴을 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.", 9e3);
+      }
+      camBusy = false;
+      paint();
+    }
+    let camTile = null;
+    function endCam() {
+      if (camStream) camStream.getTracks().forEach((t) => t.stop());
+      camStream = null;
+      if (camTile) camTile.remove();
+      camTile = null;
+      crowd();
+      drop("cam");
+      if (up) rpc("stop", { kind: "cam" }).catch(() => {
+      });
+      paint();
+    }
     const nowScr = () => {
       for (const p of people.values()) if (p.scr && p.scr.h === myP.h) return p;
       return null;
     };
     function wish() {
       const w = /* @__PURE__ */ new Map();
+      let faces = 0;
       if (!voice || !up) return w;
       const h = myP.h;
       for (const p of people.values()) {
         if (p.id === me) continue;
         if (p.mic && (p.p || {}).h === h) w.set(`${p.id}:mic-audio`, p.mic.g);
+        if (p.cam && (p.p || {}).h === h && ++faces <= (phone ? 6 : 12)) w.set(`${p.id}:cam-video`, p.cam.g);
         if (p.scr && p.scr.h === h) {
           w.set(`${p.id}:scr-video`, p.scr.g);
           if (p.scr.a) w.set(`${p.id}:scr-audio`, p.scr.g);
@@ -412,6 +479,7 @@
               o.el && o.el.remove();
             });
             showScreen();
+            crowd();
             if (sub && up) await rpc("drop", { mids: bye.map(([, o]) => o.mid) });
           }
           const add = [...w.keys()].filter((k) => !have.has(k)).slice(0, 40);
@@ -463,6 +531,7 @@
     function clearSub() {
       have.forEach((o) => o.el && o.el.remove());
       have.clear();
+      crowd();
       const pc = sub;
       sub = null;
       if (pc) pc.close();
@@ -471,7 +540,8 @@
     function attach(k, mid, g, receiver) {
       const o = { mid, g, receiver, id: k.slice(0, 12), kind: k.slice(13) };
       have.set(k, o);
-      if (o.kind !== "scr-video") {
+      if (o.kind === "cam-video") o.el = face(o.id, receiver.track);
+      else if (o.kind !== "scr-video") {
         const a = o.el = document.createElement("audio");
         a.autoplay = true;
         a.setAttribute("playsinline", "");
@@ -548,7 +618,6 @@
       const p = nowScr();
       $("screenby").textContent = p ? p.id === me ? "내가 공유하는 화면" : p.name + "님의 화면" : "";
     }
-    const phone = matchMedia("(pointer: coarse)").matches;
     let drew = 0;
     function tv(t) {
       if (!shown || vid.readyState < 2 || t - drew < (phone ? 0.16 : 0.08) || sitting && $("screen").classList.contains("big") && t - drew < 0.5) return;
@@ -655,6 +724,13 @@
       $("sharebtn").textContent = scrStream ? "화면 공유 끝내기" : "화면 공유";
       $("sharebtn").classList.toggle("on", !!scrStream);
       $("quietbtn").hidden = !leader;
+      {
+        const c = $("cambtn");
+        c.classList.toggle("on", !!mine.cam);
+        c.disabled = camBusy;
+        c.setAttribute("aria-pressed", !!mine.cam);
+        c.lastElementChild.textContent = camBusy ? "연결하는 중" : mine.cam ? "얼굴 켜짐" : "얼굴 꺼짐";
+      }
       showScreen();
     }
     let lastT = 0;
@@ -676,10 +752,13 @@
         } catch {
         }
         window.__mark(o.g, !!(p && p.mic && p.mic.on), lv > 0.01);
+        const f2 = have.get(id + ":cam-video");
+        if (f2 && f2.el) f2.el.classList.toggle("talk", lv > 0.01);
       });
       if (window.__meF) window.__mark(window.__meF.g, micOn && !!mine.mic, false);
     }
     $("micbtn").onclick = toggleMic;
+    $("cambtn").onclick = toggleCam;
     $("sharebtn").onclick = share;
     $("quietbtn").onclick = () => {
       tx({ t: "quiet" });
@@ -720,10 +799,12 @@
         clearSub();
         drop("mic");
         drop("scr");
+        drop("cam");
         paint();
       },
       resume() {
         if (micStream) again1("mic");
+        if (camStream) again1("cam");
         if (scrStream) leader && up ? again1("scr") : stopShare(true);
         sync();
       }
@@ -772,11 +853,27 @@
       entered();
       media.paint();
     } catch (x) {
+      if (x.message === "closed") {
+        const r = await fetch("/ws", { cache: "no-store" }).catch(() => null);
+        if (r && (r.status === 404 || r.status === 200)) {
+          er.textContent = "이 주소에는 여럿을 이어 주는 서버가 없어요. 인도자가 알려 준 주소로 들어와 주세요.";
+          $("esolo").hidden = false;
+          delete f.dataset.busy;
+          $("ebtn").textContent = "들어가기";
+          return;
+        }
+      }
       er.textContent = { wrong: "인도자 열쇠가 맞지 않아요. 다시 적거나 비워 두고 들어가 주세요.", wait: "열쇠를 여러 번 틀렸어요. 1분 뒤에 다시 해 주세요." }[x.message] || "연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.";
     }
     delete f.dataset.busy;
     if ($("ebtn")) $("ebtn").textContent = "들어가기";
   });
+  $("esolo").onclick = () => {
+    solo = true;
+    window.__prayers = void 0;
+    $("door").remove();
+    entered();
+  };
   window.__drop = () => ws && ws.close();
   window.__cloud = { people, media, get me() {
     return me;

@@ -65,13 +65,14 @@ const db = {doc: d => ({set: v => wait({t: 'set', doc: d, d: v}), onSnapshot(f) 
 const pr = (op, o = {}) => wait({t: 'pr', op, ...o}), prSubs = new Set();
 window.__prayers = {add: (x, w) => pr('add', {x, w}), done: (id, v) => pr('done', {id, v: v ? 1 : 0}), del: id => pr('del', {id}),
   list(f, bad) { let on = true; const go = () => pr('list').then(r => on && f(r.l), e => on && bad(e)); prSubs.add(go); go(); return () => { on = false; prSubs.delete(go); }; }};
-window.claude = {use: async n => { await inside; return {room, user, db}[n] || null; }};
+let solo = false; window.claude = {use: async n => { await inside; return !solo && {room, user, db}[n] || null; }};
 
 // ---------- 마이크와 화면 ----------
 const media = (() => {
+  const phone = matchMedia('(pointer: coarse)').matches;
   const ICE = {bundlePolicy: 'max-bundle', iceServers: [{urls: 'stun:stun.cloudflare.com:3478'}]};
-  const mine = {mic: null, scr: null};       // {pc, stream}
-  let micStream = null, micOn = false, micBusy = false, scrStream = null, big = false, sitting = false;
+  const mine = {mic: null, scr: null, cam: null};       // {pc, stream}
+  let micStream = null, micOn = false, micBusy = false, scrStream = null, camStream = null, camBusy = false, big = false, sitting = false;
   let sub = null, running = false, again = false, fails = 0, retry = 0; const have = new Map(), sound = $('sounds'), vid = $('screenv');
   const until = (pc, ms = 15000) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('ice')), ms); const f = () => { if (pc.connectionState === 'connected') { clearTimeout(t); ok(); } else if (/failed|closed/.test(pc.connectionState)) { clearTimeout(t); no(new Error('ice')); } }; pc.addEventListener('connectionstatechange', f); f(); });
   // 말하지 않을 때는 거의 보내지 않게(DTX) 해서 여럿이 켜 두어도 가볍다
@@ -79,28 +80,44 @@ const media = (() => {
   async function publish(kind, stream, on) {
     drop(kind); const pc = new RTCPeerConnection(ICE), slot = mine[kind] = {pc, stream};
     try {
-      const trs = stream.getTracks().map(t => pc.addTransceiver(t, {direction: 'sendonly', ...(t.kind === 'video' ? {sendEncodings: [{maxBitrate: 2500000}]} : {})}));
+      const trs = stream.getTracks().map(t => pc.addTransceiver(t, {direction: 'sendonly', ...(t.kind === 'video' ? {sendEncodings: [{maxBitrate: kind === 'cam' ? 260000 : 2500000}]} : {})}));
       await pc.setLocalDescription(await pc.createOffer());
       const r = await rpc('pub', {kind, on, sdp: pc.localDescription.sdp, mids: trs.map(t => ({mid: t.mid, k: t.sender.track.kind}))});
-      await pc.setRemoteDescription({type: 'answer', sdp: tune(r.sdp, kind)}); await until(pc); if (mine[kind] !== slot) return;
+      await pc.setRemoteDescription({type: 'answer', sdp: kind === 'cam' ? r.sdp : tune(r.sdp, kind)}); await until(pc); if (mine[kind] !== slot) return;
       await rpc('live', {kind});
       pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' && mine[kind] === slot && up) again1(kind); });
     } catch (e) { if (mine[kind] === slot) drop(kind); throw e; }
   }
-  const again1 = kind => { const st = kind === 'mic' ? micStream : scrStream; if (st) publish(kind, st, micOn).catch(() => { say(kind === 'mic' ? '마이크 연결이 끊겼어요. 마이크 버튼을 다시 눌러 주세요.' : '화면 공유 연결이 끊겼어요. 다시 공유해 주세요.'); kind === 'mic' ? endMic() : stopShare(); }); };
+  const again1 = kind => { const st = {mic: micStream, scr: scrStream, cam: camStream}[kind]; if (st) publish(kind, st, micOn).catch(() => { if (kind === 'cam') { endCam(); say('얼굴 연결이 끊겼어요. 다시 켜 주세요.'); return; } say(kind === 'mic' ? '마이크 연결이 끊겼어요. 마이크 버튼을 다시 눌러 주세요.' : '화면 공유 연결이 끊겼어요. 다시 공유해 주세요.'); kind === 'mic' ? endMic() : stopShare(); }); };
   function drop(kind) { const s = mine[kind]; mine[kind] = null; if (s) s.pc.close(); }
   function endMic() { if (micStream) micStream.getTracks().forEach(t => t.stop()); micStream = null; micOn = false; drop('mic'); if (up) rpc('stop', {kind: 'mic'}).catch(() => {}); audioMode(); paint(); }
 
+  // ----- 얼굴: 켜기를 누른 사람만, 작고 가볍게 -----
+  function face(id, track) {
+    const f = document.createElement('figure'), v = document.createElement('video'), c = document.createElement('figcaption'), p = people.get(id); f.dataset.id = id; if (id === me) f.className = 'mine';
+    v.muted = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.srcObject = new MediaStream([track]); c.textContent = id === me ? '나' : p ? p.name : '참여자'; f.append(v, c); id === me ? $('faces').prepend(f) : $('faces').append(f);
+    const q = v.play(); q && q.catch(() => {}); setTimeout(crowd, 0); return f;
+  }
+  const crowd = () => $('stage').classList.toggle('faces', !!$('faces').children.length);
+  async function toggleCam() {
+    if (camBusy) return; if (camStream) return endCam(); if (!voice) return say('얼굴 연결 준비가 아직 끝나지 않았어요.'); if (!canMic()) return say(inKakao ? other : '이 브라우저에서는 얼굴을 켤 수 없어요. 크롬이나 사파리로 열어 주세요.', 9000);
+    camBusy = true; paint();
+    try { const st = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 320}, height: {ideal: 240}, frameRate: {ideal: 15, max: 20}}}); camStream = st; const t = st.getVideoTracks()[0]; t.addEventListener('ended', () => { if (camStream === st) endCam(); }); await publish('cam', st, true); if (camStream === st) { camTile = face(me, t); say('얼굴이 켜졌어요. 같은 홀에 있는 분들에게 보여요.'); } }
+    catch (e) { const n = e && e.name; endCam(); say(n === 'NotAllowedError' ? (inKakao ? other : '카메라 사용을 허락해 주셔야 켤 수 있어요. 주소창 옆 단추에서 바꿀 수 있어요.') : n === 'NotFoundError' ? '카메라를 찾지 못했어요.' : e && e.message === 'cam_full' ? '지금은 얼굴을 켠 분이 많아요. 조금 뒤에 다시 눌러 주세요.' : '얼굴을 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 9000); }
+    camBusy = false; paint();
+  }
+  let camTile = null; function endCam() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; if (camTile) camTile.remove(); camTile = null; crowd(); drop('cam'); if (up) rpc('stop', {kind: 'cam'}).catch(() => {}); paint(); }
+
   // ----- 받기: 같은 홀에 있는 사람의 목소리와 화면만 -----
   const nowScr = () => { for (const p of people.values()) if (p.scr && p.scr.h === myP.h) return p; return null; };
-  function wish() { const w = new Map(); if (!voice || !up) return w; const h = myP.h; for (const p of people.values()) { if (p.id === me) continue; if (p.mic && (p.p || {}).h === h) w.set(`${p.id}:mic-audio`, p.mic.g); if (p.scr && p.scr.h === h) { w.set(`${p.id}:scr-video`, p.scr.g); if (p.scr.a) w.set(`${p.id}:scr-audio`, p.scr.g); } } return w; }
+  function wish() { const w = new Map(); let faces = 0; if (!voice || !up) return w; const h = myP.h; for (const p of people.values()) { if (p.id === me) continue; if (p.mic && (p.p || {}).h === h) w.set(`${p.id}:mic-audio`, p.mic.g); if (p.cam && (p.p || {}).h === h && ++faces <= (phone ? 6 : 12)) w.set(`${p.id}:cam-video`, p.cam.g); if (p.scr && p.scr.h === h) { w.set(`${p.id}:scr-video`, p.scr.g); if (p.scr.a) w.set(`${p.id}:scr-audio`, p.scr.g); } } return w; }
   function sync() { paint(); if (running) { again = true; return; } run(); }
   async function run() {
     running = true; clearTimeout(retry);
     try {
       do {
         again = false; const w = wish(), bye = [...have].filter(([k, o]) => w.get(k) !== o.g);
-        if (bye.length) { bye.forEach(([k, o]) => { have.delete(k); o.el && o.el.remove(); }); showScreen(); if (sub && up) await rpc('drop', {mids: bye.map(([, o]) => o.mid)}); }
+        if (bye.length) { bye.forEach(([k, o]) => { have.delete(k); o.el && o.el.remove(); }); showScreen(); crowd(); if (sub && up) await rpc('drop', {mids: bye.map(([, o]) => o.mid)}); }
         const add = [...w.keys()].filter(k => !have.has(k)).slice(0, 40);
         if (add.length) {
           if (!sub) { const pc = new RTCPeerConnection(ICE); sub = pc; pc.addEventListener('connectionstatechange', () => { if (sub === pc && pc.connectionState === 'failed') { clearSub(); sync(); } }); await rpc('open'); }
@@ -115,10 +132,10 @@ const media = (() => {
     running = false; paint();
   }
   const later = ms => { clearTimeout(retry); retry = setTimeout(sync, ms); };
-  function clearSub() { have.forEach(o => o.el && o.el.remove()); have.clear(); const pc = sub; sub = null; if (pc) pc.close(); showScreen(); }
+  function clearSub() { have.forEach(o => o.el && o.el.remove()); have.clear(); crowd(); const pc = sub; sub = null; if (pc) pc.close(); showScreen(); }
   function attach(k, mid, g, receiver) {
     const o = {mid, g, receiver, id: k.slice(0, 12), kind: k.slice(13)}; have.set(k, o);
-    if (o.kind !== 'scr-video') { const a = o.el = document.createElement('audio'); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = new MediaStream([receiver.track]); sound.append(a); play(a); }
+    if (o.kind === 'cam-video') o.el = face(o.id, receiver.track); else if (o.kind !== 'scr-video') { const a = o.el = document.createElement('audio'); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = new MediaStream([receiver.track]); sound.append(a); play(a); }
     showScreen();
   }
   const muted = new Set(); function play(a) { const p = a.play(); if (p) p.then(() => { muted.delete(a); $('soundbtn').hidden = !muted.size; }, e => { if (e && e.name === 'NotAllowedError' && a.isConnected) { muted.add(a); $('soundbtn').hidden = false; } }); }
@@ -139,7 +156,7 @@ const media = (() => {
     $('slideview').hidden = !sitting || on; $('bigbtn').hidden = !shown || on; $('closebig').hidden = sitting; const p = nowScr(); $('screenby').textContent = p ? (p.id === me ? '내가 공유하는 화면' : p.name + '님의 화면') : '';
   }
   // 홀 안의 화면과 TV에도 같은 화면을 그린다
-  const phone = matchMedia('(pointer: coarse)').matches; let drew = 0;
+  let drew = 0;
   function tv(t) { if (!shown || vid.readyState < 2 || t - drew < (phone ? .16 : .08) || (sitting && $('screen').classList.contains('big') && t - drew < .5)) return; drew = t; const x = window.__camT; if (!x) return; const c = x.image, g = c.getContext('2d'), w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return; const k = Math.min(c.width / w, c.height / h); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(vid, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k); x.needsUpdate = true; }
 
   // ----- 단추 -----
@@ -165,17 +182,17 @@ const media = (() => {
   function stopShare(silent) { const st = scrStream; scrStream = null; if (st) st.getTracks().forEach(t => t.stop()); drop('scr'); if (!silent && up) rpc('stop', {kind: 'scr'}).catch(() => {}); showScreen(); paint(); }
   function paint() {
     const m = $('micbtn'); m.classList.toggle('on', micOn && !!mine.mic); m.disabled = micBusy; m.setAttribute('aria-pressed', micOn); m.lastElementChild.textContent = micBusy ? '연결하는 중' : micOn ? '마이크 켜짐' : '마이크 꺼짐';
-    $('sharebtn').hidden = !leader || !canShare(); $('sharebtn').textContent = scrStream ? '화면 공유 끝내기' : '화면 공유'; $('sharebtn').classList.toggle('on', !!scrStream); $('quietbtn').hidden = !leader; showScreen();
+    $('sharebtn').hidden = !leader || !canShare(); $('sharebtn').textContent = scrStream ? '화면 공유 끝내기' : '화면 공유'; $('sharebtn').classList.toggle('on', !!scrStream); $('quietbtn').hidden = !leader; { const c = $('cambtn'); c.classList.toggle('on', !!mine.cam); c.disabled = camBusy; c.setAttribute('aria-pressed', !!mine.cam); c.lastElementChild.textContent = camBusy ? '연결하는 중' : mine.cam ? '얼굴 켜짐' : '얼굴 꺼짐'; } showScreen();
   }
   // 이름표 위에 마이크 표시, 말하는 동안 초록
-  let lastT = 0; function marks(t) { if (t - lastT < .2 && t >= lastT) return; lastT = t; const O = window.__others; if (!O || !window.__mark) return; O.forEach((o, id) => { const p = people.get(id), h = have.get(id + ':mic-audio'); let lv = 0; try { const s = h && h.receiver.getSynchronizationSources()[0]; if (s && s.rtpTimestamp !== h.rt) { h.rt = s.rtpTimestamp; h.seen = t; } lv = s && t - h.seen < .5 && s.audioLevel || 0; } catch {} window.__mark(o.g, !!(p && p.mic && p.mic.on), lv > .01); }); if (window.__meF) window.__mark(window.__meF.g, micOn && !!mine.mic, false); }
-  $('micbtn').onclick = toggleMic; $('sharebtn').onclick = share; $('quietbtn').onclick = () => { tx({t: 'quiet'}); say('다른 분들의 마이크를 모두 껐어요.'); };
+  let lastT = 0; function marks(t) { if (t - lastT < .2 && t >= lastT) return; lastT = t; const O = window.__others; if (!O || !window.__mark) return; O.forEach((o, id) => { const p = people.get(id), h = have.get(id + ':mic-audio'); let lv = 0; try { const s = h && h.receiver.getSynchronizationSources()[0]; if (s && s.rtpTimestamp !== h.rt) { h.rt = s.rtpTimestamp; h.seen = t; } lv = s && t - h.seen < .5 && s.audioLevel || 0; } catch {} window.__mark(o.g, !!(p && p.mic && p.mic.on), lv > .01); const f = have.get(id + ':cam-video'); if (f && f.el) f.el.classList.toggle('talk', lv > .01); }); if (window.__meF) window.__mark(window.__meF.g, micOn && !!mine.mic, false); }
+  $('micbtn').onclick = toggleMic; $('cambtn').onclick = toggleCam; $('sharebtn').onclick = share; $('quietbtn').onclick = () => { tx({t: 'quiet'}); say('다른 분들의 마이크를 모두 껐어요.'); };
   $('bigbtn').onclick = () => { big = true; layout(); }; $('closebig').onclick = () => { big = false; layout(); };
   $('fullbtn').onclick = () => { const b = $('screen'); if (document.fullscreenElement) document.exitFullscreen(); else if (b.requestFullscreen) b.requestFullscreen().catch(() => {}); else if (vid.webkitEnterFullscreen) vid.webkitEnterFullscreen(); };
   $('soundbtn').onclick = () => {};
   return {sync, paint, hush, stopShare, unlock, seat(v) { sitting = v; layout(); }, frame(t) { tv(t); marks(t); },
-    reset() { clearSub(); drop('mic'); drop('scr'); paint(); },
-    resume() { if (micStream) again1('mic'); if (scrStream) leader && up ? again1('scr') : stopShare(true); sync(); }};
+    reset() { clearSub(); drop('mic'); drop('scr'); drop('cam'); paint(); },
+    resume() { if (micStream) again1('mic'); if (camStream) again1('cam'); if (scrStream) leader && up ? again1('scr') : stopShare(true); sync(); }};
 })();
 window.__hook = k => { if (k === 'sit') media.seat(true); else if (k === 'stand') media.seat(false); else if (k === 'hall') media.sync(); };
 window.__frame = t => media.frame(t);
@@ -189,9 +206,13 @@ f.addEventListener('submit', async e => {
     if (!up) await connect(); LS.set('edu-name', name); const k = $('elead').open ? ky.value.trim() : '';
     if (k) { await lead(k); SS.set('edu-key', k); LS.set('edu-key', $('ekeep').checked ? k : ''); }
     $('door').remove(); $('voicebar').hidden = false; entered(); media.paint();
-  } catch (x) { er.textContent = {wrong: '인도자 열쇠가 맞지 않아요. 다시 적거나 비워 두고 들어가 주세요.', wait: '열쇠를 여러 번 틀렸어요. 1분 뒤에 다시 해 주세요.'}[x.message] || '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
+  } catch (x) {
+    // 버셀이나 GitHub Pages 처럼 서버 없이 화면만 올린 주소
+    if (x.message === 'closed') { const r = await fetch('/ws', {cache: 'no-store'}).catch(() => null); if (r && (r.status === 404 || r.status === 200)) { er.textContent = '이 주소에는 여럿을 이어 주는 서버가 없어요. 인도자가 알려 준 주소로 들어와 주세요.'; $('esolo').hidden = false; delete f.dataset.busy; $('ebtn').textContent = '들어가기'; return; } }
+    er.textContent = {wrong: '인도자 열쇠가 맞지 않아요. 다시 적거나 비워 두고 들어가 주세요.', wait: '열쇠를 여러 번 틀렸어요. 1분 뒤에 다시 해 주세요.'}[x.message] || '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
   delete f.dataset.busy; if ($('ebtn')) $('ebtn').textContent = '들어가기';
 });
+$('esolo').onclick = () => { solo = true; window.__prayers = undefined; $('door').remove(); entered(); };
 window.__drop = () => ws && ws.close();
 window.__cloud = {people, media, get me() { return me; }, get up() { return up; }};
 })();

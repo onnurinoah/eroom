@@ -9,6 +9,7 @@ const okLink = u => u === '' || /^https:\/\/[^\s"'<>]{1,500}$/i.test(u);
 const game = g => { if (!g || typeof g !== 'object') return; if (g.t === 'block') return {t: 'block', sc: Math.round(num(g.sc, 0, 1e8))}; if (!['omok', 'rev'].includes(g.t) || typeof g.m !== 'string' || !/^[0-9a-e]{0,450}$/.test(g.m)) return; const o = {t: g.t, n: g.n === 1 ? 1 : 0, k: Math.round(num(g.k, 0, 1e6)), m: g.m}; if (g.q) o.q = Math.round(num(g.q, 0, 1e6)); return o; };
 const EMO = ['wave', 'clap', 'bow', 'praise', 'dance', 'jump', 'eat'], SNACK = ['bung', 'eomuk', 'tteok', 'cocoa', 'tang', 'hotteok'];
 const presence = p => { if (!p || typeof p !== 'object') return {}; const o = {h: p.h === 'd' ? 'd' : 'a', x: num(p.x, -40, 260), z: num(p.z, -40, 40), r: num(p.r, -100, 100), s: p.s ? 1 : 0, y: num(p.y, -1, 3)}, g = game(p.g); if (g) o.g = g; if (EMO.includes(p.e)) { o.e = p.e; o.en = Math.round(num(p.en, 0, 1e9)); if (SNACK.includes(p.sn)) o.sn = p.sn; } return o; };
+const KIND = m => m.kind === 'scr' || m.kind === 'cam' ? m.kind : 'mic';
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
 
@@ -32,7 +33,7 @@ export class Room extends DurableObject {
   send(ws, m) { try { ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch {} }
   all(m, but) { const s = JSON.stringify(m); for (const ws of this.ctx.getWebSockets()) if (ws !== but && this.at(ws).name) this.send(ws, s); }
   find(id) { for (const ws of this.ctx.getWebSockets()) if (this.at(ws).id === id) return ws; }
-  pub(a) { return {id: a.id, by: a.by, name: a.name, p: a.p || {}, mic: a.mic && a.mic.live ? {on: !!a.mic.on, g: a.mic.g} : null, scr: a.scr && a.scr.live ? {h: a.scr.h, a: !!a.scr.a, g: a.scr.g} : null, lead: !!a.adm}; }
+  pub(a) { return {id: a.id, by: a.by, name: a.name, p: a.p || {}, mic: a.mic && a.mic.live ? {on: !!a.mic.on, g: a.mic.g} : null, cam: a.cam && a.cam.live ? {g: a.cam.g} : null, scr: a.scr && a.scr.live ? {h: a.scr.h, a: !!a.scr.a, g: a.scr.g} : null, lead: !!a.adm}; }
   // 짧은 시간에 너무 많이 보내는 연결을 늦춘다
   limit(ws, k, max, ms) { let r = this.rate.get(ws); if (!r) this.rate.set(ws, r = {}); const n = Date.now(); let q = r[k]; if (!q || n - q.t > ms) q = r[k] = {t: n, c: 0}; return ++q.c > max; }
 
@@ -117,8 +118,9 @@ export class Room extends DurableObject {
     } catch (e) { console.error('media', m.op, String(e && e.message || e)); re({err: String(e && e.message || 'fail').slice(0, 80)}); }
   }
   async mPub(ws, m) {
-    const kind = m.kind === 'scr' ? 'scr' : 'mic', a = this.at(ws); if (kind === 'scr' && !a.adm) throw new Error('leader_only');
-    const mids = (Array.isArray(m.mids) ? m.mids : []).slice(0, 2).map(q => ({mid: str(q.mid, 8), k: q.k === 'video' ? 'video' : 'audio'})).filter(q => kind === 'scr' || q.k === 'audio'); if (!mids.length) throw new Error('no_tracks');
+    const kind = KIND(m), a = this.at(ws); if (kind === 'scr' && !a.adm) throw new Error('leader_only');
+    if (kind === 'cam' && this.ctx.getWebSockets().filter(w => { const b = this.at(w); return w !== ws && b.cam && b.cam.live; }).length >= 24) throw new Error('cam_full');
+    const mids = (Array.isArray(m.mids) ? m.mids : []).slice(0, 2).map(q => ({mid: str(q.mid, 8), k: q.k === 'video' ? 'video' : 'audio'})).filter(q => kind === 'scr' || q.k === (kind === 'cam' ? 'video' : 'audio')); if (!mids.length) throw new Error('no_tracks');
     const s = await this.sfu.session();
     const r = await this.sfu.tracks(s, {sessionDescription: {type: 'offer', sdp: String(m.sdp || '')}, tracks: mids.map(q => ({location: 'local', mid: q.mid, trackName: kind + '-' + q.k}))});
     for (const t of r.tracks || []) if (t.errorCode) throw new Error('sfu_' + t.errorCode);
@@ -127,16 +129,16 @@ export class Room extends DurableObject {
   }
   // 실제로 연결된 뒤에야 다른 사람들에게 알린다
   mLive(ws, m) {
-    const kind = m.kind === 'scr' ? 'scr' : 'mic'; const a = this.up(ws, x => { if (x[kind]) x[kind].live = 1; });
+    const kind = KIND(m); const a = this.up(ws, x => { if (x[kind]) x[kind].live = 1; });
     if (kind === 'scr' && a.scr) for (const w of this.ctx.getWebSockets()) { const b = this.at(w); if (w !== ws && b.scr && b.scr.h === a.scr.h) { this.up(w, x => { delete x.scr; }); this.send(w, {t: 'scroff'}); this.tell(w); } }
     this.tell(ws);
   }
-  mStop(ws, m) { const kind = m.kind === 'scr' ? 'scr' : 'mic'; this.up(ws, x => { delete x[kind]; }); this.tell(ws); }
+  mStop(ws, m) { const kind = KIND(m); this.up(ws, x => { delete x[kind]; }); this.tell(ws); }
   async mOpen(ws) { const s = await this.sfu.session(); this.up(ws, x => { x.sub = s; }); }
   // 보고 싶은 것의 이름만 받고, 진짜 번호는 여기서 찾아 붙인다
   async mSub(ws, m) {
     const a = this.at(ws); if (!a.sub) throw new Error('no_session'); const want = [];
-    for (const k of (Array.isArray(m.keys) ? m.keys : []).slice(0, 40)) { const q = /^([0-9a-f]{12}):(mic|scr)-(audio|video)$/.exec(k); if (!q || q[1] === a.id) continue; const w = this.find(q[1]), b = w && this.at(w)[q[2]]; if (b && b.live && (q[3] === 'video' ? b.v : b.a)) want.push({k, sessionId: b.s, trackName: q[2] + '-' + q[3]}); }
+    for (const k of (Array.isArray(m.keys) ? m.keys : []).slice(0, 40)) { const q = /^([0-9a-f]{12}):(mic|scr|cam)-(audio|video)$/.exec(k); if (!q || q[1] === a.id) continue; const w = this.find(q[1]), b = w && this.at(w)[q[2]]; if (b && b.live && (q[3] === 'video' ? b.v : b.a)) want.push({k, sessionId: b.s, trackName: q[2] + '-' + q[3]}); }
     if (!want.length) return {got: []};
     const r = await this.sfu.tracks(a.sub, {tracks: want.map(w => ({location: 'remote', sessionId: w.sessionId, trackName: w.trackName}))});
     const got = []; (r.tracks || []).forEach((t, i) => { if (t.errorCode || t.mid == null) return; const w = want.find(w => w.sessionId === t.sessionId && w.trackName === t.trackName) || want[i]; if (w) got.push({k: w.k, mid: t.mid}); });
